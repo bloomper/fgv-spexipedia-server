@@ -192,7 +192,7 @@ public class SpexPageService {
         final SpexPage page = pageOf(spex);
         final Map<String, String> texts = new LinkedHashMap<>();
 
-        texts.put(INTRODUCTION, Texts.optional(input.introduction(), 2_000, "introduction"));
+        texts.put(INTRODUCTION, Texts.optional(input.introduction(), 20_000, "introduction"));
         texts.put(DESCRIPTION, Texts.optional(input.description(), 200_000, "description"));
         texts.put(SYNOPSIS, Texts.optional(input.synopsis(), 200_000, "synopsis"));
 
