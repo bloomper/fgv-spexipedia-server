@@ -57,6 +57,7 @@ import nu.fgv.spexipedia.server.people.PersonDto;
 import nu.fgv.spexipedia.server.redirect.RedirectService;
 import nu.fgv.spexipedia.server.util.Texts;
 import nu.fgv.spexipedia.server.util.error.BadRequestException;
+import nu.fgv.spexipedia.server.util.error.SpexregisterUnavailableException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -257,12 +258,15 @@ public class SpexipediaImport {
         final String name = Texts.required(credit.name(), 255, "name");
         List<PersonDto> matches = List.of();
 
-        try {
-            matches = people.search(name).stream()
-                    .filter(person -> person.name() != null && person.name().equalsIgnoreCase(name))
-                    .toList();
-        } catch (final RuntimeException e) {
-            batch.warn("import.warning.spexregisterDown", name);
+        // An initial or a single letter cannot be looked up (the search refuses it), so it is no one's: unresolved, no warning
+        if (name.strip().length() >= PeopleService.MIN_QUERY) {
+            try {
+                matches = people.search(name).stream()
+                        .filter(person -> person.name() != null && person.name().equalsIgnoreCase(name))
+                        .toList();
+            } catch (final SpexregisterUnavailableException e) {
+                batch.warn("import.warning.spexregisterDown", name);
+            }
         }
         if (matches.size() == 1 && matches.getFirst().id() != null) {
             return new NumberCreditInput(kind.getUuid(), matches.getFirst().id(), null);

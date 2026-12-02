@@ -45,7 +45,10 @@ import java.util.UUID;
 @Service
 public class PeopleService {
 
-    private static final int MIN_QUERY = 2;
+    /**
+     * The fewest characters of a search; shorter names (an initial) are never looked up.
+     */
+    public static final int MIN_QUERY = 2;
 
     private final SpexregisterClient client;
     private final CallerService callerService;
