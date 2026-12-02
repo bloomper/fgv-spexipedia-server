@@ -142,7 +142,7 @@ public class SpexMcpTools {
             annotations = @McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public McpPage updateSpexPage(
             @McpToolParam(description = "Spex id or slug") final String spexId,
-            @McpToolParam(required = false, description = "The short introduction, at most 2000 characters") final @Nullable String introduction,
+            @McpToolParam(required = false, description = "The introduction, at most 20000 characters") final @Nullable String introduction,
             @McpToolParam(required = false, description = "The description: the spex's story and background") final @Nullable String description,
             @McpToolParam(required = false, description = "The synopsis: the plot, act by act") final @Nullable String synopsis,
             @McpToolParam(required = false, description = "The premiere, yyyy-MM-dd") final @Nullable String premiere,
