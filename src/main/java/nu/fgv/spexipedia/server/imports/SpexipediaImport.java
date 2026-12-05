@@ -703,6 +703,11 @@ public class SpexipediaImport {
                     target = baseData.spex(Objects.requireNonNullElse(spex, page).toString()).map(s -> "/spex/" + s.slug()).orElse(null);
                 }
             }
+            if (target == null && batch.dryRun() && Texts.clean(record.targetSourceKey()) != null) {
+                // A dry run keeps nothing, so what an earlier call "made" is not there to point at: check what can be checked
+                batch.warn("import.warning.redirectTargetPlanned", record.targetSourceKey());
+                target = "/";
+            }
             if (target == null) {
                 throw new BadRequestException("error.redirect.target");
             }
