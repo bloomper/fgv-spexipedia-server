@@ -16,6 +16,7 @@
 
 package nu.fgv.spexipedia.server.imports;
 
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
@@ -132,6 +133,21 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
                 .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
                 .variable("dryRun", false).execute()
                 .path("importBatch.unchanged").entity(Integer.class).isEqualTo(1);
+    }
+
+    @Test
+    void aLookupThatFailsOnceIsTriedAgain() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+
+        // The first call to Spexregister fails, the second answers
+        WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).inScenario("hiccup").whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withStatus(503)).willSetStateTo("up"));
+        WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).inScenario("hiccup").whenScenarioStateIs("up")
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("{\"data\": {\"spexipediaSpexareSearch\": []}}")));
+        graphQlWithToken(serviceToken(MIGRATION)).document(BATCH)
+                .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
+                .variable("dryRun", false).execute()
+                .path("importBatch.items[0].warnings").entityList(String.class).hasSize(0);
     }
 
     @Test
