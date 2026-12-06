@@ -465,7 +465,19 @@ public class ArticleService {
      * a viewer with access there.
      */
     public String html(final @Nullable String body) {
-        return markdown.render(body, this::pathByTitle, ref -> links == null ? null : links.materialLink(ref).orElse(null));
+        // One lookup per title, however often an article links to it
+        final Map<String, Optional<String>> paths = new java.util.HashMap<>();
+
+        return markdown.render(body, title -> paths.computeIfAbsent(title, t -> Optional.ofNullable(pathByTitle(t))).orElse(null),
+                ref -> links == null ? null : links.materialLink(ref).orElse(null));
+    }
+
+    /**
+     * The table of contents of Markdown. The headings do not depend on where links go, so it renders without looking
+     * any link up.
+     */
+    public List<MarkdownRenderer.Heading> tocOfMarkdown(final @Nullable String body) {
+        return toc(markdown.render(body, _ -> null));
     }
 
     @Transactional
