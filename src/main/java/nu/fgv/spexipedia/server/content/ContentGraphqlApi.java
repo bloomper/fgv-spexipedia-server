@@ -334,10 +334,21 @@ public class ContentGraphqlApi {
         return result;
     }
 
+    /**
+     * Who played the character: in the spex it belongs to and each of its revivals, or with spexId only in that
+     * production (the page of an original shows its own cast, a revival's page the revival's).
+     */
     @SchemaMapping(typeName = "Character")
-    public List<PlayedByDto> playedBy(final CharacterDto character) {
+    public List<PlayedByDto> playedBy(final CharacterDto character, @Argument final @Nullable String spexId) {
         final SpexDto spex = baseData.spexByKey(character.spexKey());
-        final List<SpexDto> productions = baseDataApi.productions(spex);
+        final List<SpexDto> all = baseDataApi.productions(spex);
+        final List<SpexDto> productions = spexId == null ? all : baseData.spex(spexId)
+                .flatMap(production -> all.stream().filter(s -> s.key() == production.key()).findFirst())
+                .map(List::of).orElse(List.of());
+
+        if (productions.isEmpty()) {
+            return List.of();
+        }
         final Map<UUID, SpexDto> byId = productions.stream().collect(Collectors.toMap(SpexDto::id, s -> s));
 
         return peopleService.participants(productions.stream().map(SpexDto::id).toList()).orElse(List.of()).stream()

@@ -173,24 +173,34 @@ public class BaseDataGraphqlApi {
     @MutationMapping
     public TaskCategoryDto taskCategoryCreate(@Argument final Map<String, Object> input) {
         return service.createTaskCategory((String) input.get("name"), Boolean.TRUE.equals(input.get("actorPresent")),
-                Boolean.TRUE.equals(input.get("instruments")));
+                Boolean.TRUE.equals(input.get("instruments")), personOrder(input), (Boolean) input.get("showTitle"));
     }
 
     @MutationMapping
     public TaskCategoryDto taskCategoryUpdate(@Argument final String id, @Argument final Map<String, Object> input) {
         return service.updateTaskCategory(Ids.require(id), (String) input.get("name"), Boolean.TRUE.equals(input.get("actorPresent")),
-                Boolean.TRUE.equals(input.get("instruments")));
+                Boolean.TRUE.equals(input.get("instruments")), personOrder(input), (Boolean) input.get("showTitle"));
+    }
+
+    /**
+     * The order given, as a name (a map input keeps the enum's name) or the enum; null when none is given.
+     */
+    private static @Nullable PersonOrder personOrder(final Map<String, Object> input) {
+        final Object order = input.get("personOrder");
+
+        return order == null ? null : order instanceof PersonOrder given ? given : PersonOrder.valueOf(order.toString());
     }
 
     @MutationMapping
     public TaskDto taskCreate(@Argument final Map<String, Object> input) {
-        return service.createTask((String) input.get("name"), Ids.require((String) input.get("categoryId")), Boolean.TRUE.equals(input.get("board")));
+        return service.createTask((String) input.get("name"), Ids.require((String) input.get("categoryId")), Boolean.TRUE.equals(input.get("board")),
+                (Integer) input.get("position"));
     }
 
     @MutationMapping
     public TaskDto taskUpdate(@Argument final String id, @Argument final Map<String, Object> input) {
         return service.updateTask(Ids.require(id), (String) input.get("name"), Ids.require((String) input.get("categoryId")),
-                Boolean.TRUE.equals(input.get("board")));
+                Boolean.TRUE.equals(input.get("board")), (Integer) input.get("position"));
     }
 
     @MutationMapping
@@ -302,12 +312,14 @@ public class BaseDataGraphqlApi {
         return spex.revival() ? List.of(spex) : Stream.concat(Stream.of(spex), service.revivals(spex.key()).stream()).toList();
     }
 
+    /**
+     * The people of the production itself (an original's own, or a revival's own), not of its revivals: each task with
+     * its holders, the categories by name and, within a category, in the order its editors chose (PersonOrder).
+     */
     @SchemaMapping(typeName = "Spex")
     public SpexPeopleDto people(final SpexDto spex) {
-        final List<SpexDto> productions = productions(spex);
-        final Map<UUID, SpexDto> byId = productions.stream().collect(Collectors.toMap(SpexDto::id, s -> s));
         final PhotoSetDto boardPhotos = linkService.photos(pageService.photos(spex.key(), "BOARD", 0));
-        final var participants = peopleService.participants(productions.stream().map(SpexDto::id).toList());
+        final var participants = peopleService.participants(List.of(spex.id()));
 
         if (participants.isEmpty()) {
             return new SpexPeopleDto(false, List.of(), List.of(), boardPhotos);
@@ -317,31 +329,38 @@ public class BaseDataGraphqlApi {
                 .collect(Collectors.toSet()));
         final Map<Long, TaskCategoryDto> categories = service.taskCategoriesByKeys(tasks.values().stream().map(TaskDto::categoryKey)
                 .collect(Collectors.toSet()));
-        final Map<List<Object>, TaskHoldersDto> holders = new LinkedHashMap<>();
+        final Map<Long, List<PersonDto>> holders = new LinkedHashMap<>();
 
         for (final PeopleService.Shown shown : participants.get()) {
-            final SpexDto production = byId.get(shown.spexId());
-
-            if (production == null) {
+            if (!shown.spexId().equals(spex.id())) {
                 continue;
             }
             for (final UUID taskId : shown.taskIds()) {
                 final TaskDto task = tasks.get(taskId);
 
                 if (task != null) {
-                    holders.computeIfAbsent(List.of(production.key(), task.key()), _ -> new TaskHoldersDto(production, task, new ArrayList<>()))
-                            .people().add(shown.person());
+                    holders.computeIfAbsent(task.key(), _ -> new ArrayList<>()).add(shown.person());
                 }
             }
         }
 
-        final Comparator<TaskHoldersDto> order = Comparator.comparing((TaskHoldersDto h) -> h.spex().year())
-                .thenComparing(h -> categories.get(h.task().categoryKey()).name())
-                .thenComparing(h -> h.task().name());
-        final List<TaskHoldersDto> sorted = holders.values().stream()
-                .map(h -> new TaskHoldersDto(h.spex(), h.task(), h.people().stream()
-                        .sorted(Comparator.comparing(p -> Objects.requireNonNullElse(p.name() != null ? p.name() : p.nickname(), ""))).toList()))
-                .sorted(order)
+        final Map<Long, TaskDto> tasksByKey = tasks.values().stream().collect(Collectors.toMap(TaskDto::key, t -> t, (a, _) -> a));
+        final java.text.Collator collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("sv-SE"));
+        // Grouped by category (by name), each category in its own order
+        final Map<TaskCategoryDto, List<TaskHoldersDto>> byCategory = new java.util.TreeMap<>(
+                Comparator.comparing(TaskCategoryDto::name, collator).thenComparing(TaskCategoryDto::key));
+
+        holders.forEach((taskKey, people) -> {
+            final TaskDto task = tasksByKey.get(taskKey);
+            final TaskCategoryDto category = categories.get(task.categoryKey());
+
+            byCategory.computeIfAbsent(category, _ -> new ArrayList<>())
+                    .add(new TaskHoldersDto(spex, task, category.personOrder().sort(people)));
+        });
+
+        final List<TaskHoldersDto> sorted = byCategory.entrySet().stream()
+                .flatMap(entry -> entry.getValue().stream()
+                        .sorted(entry.getKey().personOrder().tasks(TaskHoldersDto::task, TaskHoldersDto::people)))
                 .toList();
 
         return new SpexPeopleDto(true,

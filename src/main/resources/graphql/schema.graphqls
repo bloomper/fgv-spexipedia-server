@@ -352,7 +352,7 @@ type Spex {
     revivalChanges: [RevivalChange!]!
     "The records of the spex and its revivals (a revival's own only): Spexify's discography (spec 4.4), for everyone; empty when Spexify is unavailable. Oldest first."
     records: [Record!]!
-    "The board and the tasks of the spex and its revivals, from Spexregister. Visitors see nicknames only."
+    "The board and the tasks of this production only (an original's own, a revival's own), from Spexregister. Visitors see nicknames only."
     people: SpexPeople!
     "How much of the page is filled in, by section of the editing page; for AUTHOR, null for others. A revival is measured by what belongs to the production itself (poster, premiere, facts, photos), as it shows its original's content for the rest."
     completeness: Completeness
@@ -382,14 +382,38 @@ type TaskCategory {
     actorPresent: Boolean!
     "Whether its tasks are instruments, which Spexarkivet offers for the parts of arrangements."
     instruments: Boolean!
+    "How spex pages order its tasks and people."
+    personOrder: PersonOrder!
+    "Whether spex pages show its name over its people; without, they are still a group of their own."
+    showTitle: Boolean!
     retired: Boolean!
+    "By position, then name."
     tasks(includeRetired: Boolean! = false): [Task!]!
+}
+
+"""
+How a spex page orders the people of a task category. Spexregister gives a name as one text: its last word is taken as
+the last name. Visitors see nicknames only, so for them people come by nickname.
+"""
+enum PersonOrder {
+    "By task (its position, then its name), within a task by last name, then first name. The default."
+    TASK_LAST_NAME
+    "By task, within a task by first name, then last name."
+    TASK_FIRST_NAME
+    "By last name, then first name; tasks by the first of their people."
+    LAST_NAME
+    "By first name, then last name; tasks by the first of their people."
+    FIRST_NAME
 }
 
 input TaskCategoryInput {
     name: String!
     actorPresent: Boolean!
     instruments: Boolean = false
+    "Left out: TASK_LAST_NAME for a new category, unchanged for an existing one."
+    personOrder: PersonOrder
+    "Left out: true for a new category, unchanged for an existing one."
+    showTitle: Boolean
 }
 
 type Task {
@@ -398,6 +422,8 @@ type Task {
     category: TaskCategory
     "Whether it is a task of the direktion, shown as such on spex pages."
     board: Boolean!
+    "Where it comes in its category on spex pages; tasks with the same position come by name."
+    position: Int!
     retired: Boolean!
 }
 
@@ -405,6 +431,8 @@ input TaskInput {
     name: String!
     categoryId: ID!
     board: Boolean = false
+    "0 to 9999. Left out: 0 for a new task, unchanged for an existing one."
+    position: Int
 }
 
 type Character {
@@ -418,8 +446,8 @@ type Character {
     position: Int!
     retired: Boolean!
     images: [PageImage!]!
-    "Who played the character in the spex and each of its revivals, from Spexregister. Visitors see nicknames only."
-    playedBy: [PlayedBy!]!
+    "Who played the character in the spex and each of its revivals, from Spexregister; with spexId (an id or slug) only in that production, as its page shows. Visitors see nicknames only."
+    playedBy(spexId: ID): [PlayedBy!]!
     "Photos of the actors from Spexgram: none for visitors; public ones for logged-in users, members' ones for users with access to Spexgram."
     photos: PhotoSet!
     "Numbers the character sings."
