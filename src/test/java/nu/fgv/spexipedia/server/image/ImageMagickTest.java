@@ -38,7 +38,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Runs the ImageMagick on the path, as CI and the image have it.
+ * Runs the ImageMagick on the path, as CI and the image have it. Without it the tests are skipped, except in CI
+ * (.github/workflows/build.yml installs it), where they fail.
  */
 class ImageMagickTest {
 
@@ -48,9 +49,13 @@ class ImageMagickTest {
     @BeforeAll
     static void imageMagickIsInstalled() {
         final String path = System.getenv("PATH");
+        final boolean installed = path != null && java.util.Arrays.stream(path.split(File.pathSeparator))
+                .anyMatch(dir -> Files.isExecutable(Path.of(dir, "magick")) || Files.isExecutable(Path.of(dir, "convert")));
 
-        assumeTrue(path != null && java.util.Arrays.stream(path.split(File.pathSeparator))
-                .anyMatch(dir -> Files.isExecutable(Path.of(dir, "magick")) || Files.isExecutable(Path.of(dir, "convert"))));
+        if (!installed && System.getenv("CI") != null) {
+            throw new AssertionError("ImageMagick is not installed, but CI must run the tests that need it");
+        }
+        assumeTrue(installed, "ImageMagick is not installed");
     }
 
     private ImageMagick magick() {
@@ -204,5 +209,41 @@ class ImageMagickTest {
         magick.resize(source, 100, webp);
         assertThat(ImageMagick.sniff(webp)).isEqualTo(ImageMagick.Format.WEBP);
         assertThat(magick.identify(webp).width()).isEqualTo(100);
+    }
+
+    @Test
+    void readsATiffAndMakesItsVariants() throws IOException {
+        final ImageMagick magick = magick();
+        final Path source = image("tiff", 400, 300);
+        final Path jpeg = folder.resolve("tiff-page.jpg");
+
+        assertThat(ImageMagick.sniff(source)).isEqualTo(ImageMagick.Format.TIFF);
+        assertThat(magick.identify(source).contentType()).isEqualTo("image/tiff");
+        magick.resize(source, 100, jpeg);
+        assertThat(ImageMagick.sniff(jpeg)).isEqualTo(ImageMagick.Format.JPEG);
+        assertThat(magick.identify(jpeg).width()).isEqualTo(100);
+    }
+
+    /**
+     * A 32 × 16 HEIC made with libheif; ImageMagick reads it through libheif and its libde265 plugin.
+     */
+    @Test
+    void readsAHeicAndMakesItsVariants() throws IOException {
+        final ImageMagick magick = magick();
+        final Path source = folder.resolve("upload-heic");
+        final Path webp = folder.resolve("heic-thumbnail.webp");
+
+        try (var in = java.util.Objects.requireNonNull(getClass().getResourceAsStream("/image.heic"))) {
+            Files.write(source, in.readAllBytes());
+        }
+
+        final ImageMagick.Info info = magick.identify(source);
+
+        assertThat(info.contentType()).isEqualTo("image/heic");
+        assertThat(info.width()).isEqualTo(32);
+        assertThat(info.height()).isEqualTo(16);
+        magick.resize(source, 320, webp);
+        assertThat(ImageMagick.sniff(webp)).isEqualTo(ImageMagick.Format.WEBP);
+        assertThat(magick.identify(webp).width()).isEqualTo(32);
     }
 }

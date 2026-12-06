@@ -67,9 +67,13 @@ jobs:
           fi
       # Lint, unit and integration tests on pull requests and pushes alike.
       # Only this repository is checked out: the realm is the committed copy in src/integrationtest/resources.
-      # The API makes the variants of images with ImageMagick, also in the integration tests
+      # The API makes the variants of images with ImageMagick, also in the integration tests; it reads HEIC through
+      # libheif, whose HEVC decoder is a plugin of its own. In CI the image tests fail without them rather than being
+      # skipped, so the step checks that ImageMagick lists HEIC
       - name: Install ImageMagick
-        run: sudo apt-get update && sudo apt-get install -y imagemagick webp
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick webp libheif-plugin-libde265
+          (magick -list format 2>/dev/null || convert -list format) | grep -E '^ *HEIC'
       - name: Build and test
         run: ./gradlew check
       - name: Publish test results
