@@ -3,7 +3,8 @@
   ImageMagick's security policy in the API's image: uploads are untrusted, so only the coders Spexipedia reads and
   writes are allowed, nothing is read through a delegate (Ghostscript, curl) or from a file list (@file), and every run
   has resource limits. The API also tells the format from the file's first bytes and names the coder itself
-  (ImageMagick.java); this is the second line.
+  (ImageMagick.java); this is the second line. SVG is never read by ImageMagick (no SVG, MSVG or RSVG coder here): the
+  API checks it and rasterizes it in the JVM (Svg.java) and gives ImageMagick the PNG.
 -->
 <!DOCTYPE policymap [
   <!ELEMENT policymap (policy)*>
@@ -25,5 +26,5 @@
   <policy domain="filter" rights="none" pattern="*"/>
   <policy domain="path" rights="none" pattern="@*"/>
   <policy domain="coder" rights="none" pattern="*"/>
-  <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,PNG,WEBP,TIFF,TIF,HEIC,HEIF,INFO}"/>
+  <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,PNG,WEBP,GIF,TIFF,TIF,HEIC,HEIF,INFO}"/>
 </policymap>

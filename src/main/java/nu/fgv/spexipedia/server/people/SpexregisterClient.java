@@ -48,17 +48,21 @@ public class SpexregisterClient {
     private static final String PARTICIPANTS = """
             query SpexipediaParticipants($spexIds: [ID!]!, $names: Boolean!) {
                 spexipediaParticipants(spexIds: $spexIds, names: $names) {
-                    spexareId nickname name spexId taskIds characterIds
+                    spexareId nickname name firstName lastName spexId taskIds characterIds
                 }
             }""";
     private static final String SPEXARE = """
             query SpexipediaSpexare($ids: [ID!]!, $names: Boolean!) {
-                spexipediaSpexare(ids: $ids, names: $names) { id nickname name }
+                spexipediaSpexare(ids: $ids, names: $names) { id nickname name firstName lastName }
             }""";
     private static final String SEARCH = """
             query SpexipediaSpexareSearch($q: String!) {
-                spexipediaSpexareSearch(q: $q, first: 25) { id nickname name }
+                spexipediaSpexareSearch(q: $q, first: 25) { id nickname name firstName lastName }
             }""";
+
+    /** A call that cannot reach Spexregister is tried once more, after a short pause. */
+    private static final int ATTEMPTS = 2;
+    private static final long RETRY_PAUSE_MILLIS = 300;
 
     private final @Nullable HttpSyncGraphQlClient client;
 
@@ -71,7 +75,7 @@ public class SpexregisterClient {
     /**
      * Who took part in the spex (the spex and its revivals, by id), with their tasks and characters.
      *
-     * @throws PeopleUnavailableException when Spexregister cannot be reached or answers with an error
+     * @throws PeopleUnavailableException when Spexregister cannot be reached (after a second try) or answers with an error
      */
     @Cacheable(cacheNames = CacheConfig.PARTICIPANTS, key = "#spexIds.toString() + ':' + #names")
     public List<Participant> participants(final List<UUID> spexIds, final boolean names) {
@@ -105,37 +109,74 @@ public class SpexregisterClient {
         if (client == null) {
             throw new PeopleUnavailableException("Spexregister is not configured");
         }
-        try {
-            final ClientGraphQlResponse response = variables.apply(client.document(document)).executeSync();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                final ClientGraphQlResponse response = variables.apply(client.document(document)).executeSync();
 
-            if (!response.isValid() || !response.getErrors().isEmpty()) {
-                throw new PeopleUnavailableException("Spexregister answered with errors");
+                if (!response.isValid() || !response.getErrors().isEmpty()) {
+                    // Spexregister answered, so asking again would get the same answer
+                    throw new PeopleUnavailableException("Spexregister answered with errors");
+                }
+
+                final List<T> result = response.field(field).toEntityList(type);
+
+                return result == null ? List.of() : result.stream().filter(Objects::nonNull).toList();
+            } catch (final PeopleUnavailableException e) {
+                throw e;
+            } catch (final RuntimeException e) {
+                // The message may hold the response, which may hold names: never logged
+                log.warn("Spexregister could not be reached ({}), attempt {} of {}", e.getClass().getSimpleName(), attempt, ATTEMPTS);
+                if (attempt >= ATTEMPTS || !pause()) {
+                    throw new PeopleUnavailableException("Spexregister could not be reached");
+                }
             }
+        }
+    }
 
-            final List<T> result = response.field(field).toEntityList(type);
-
-            return result == null ? List.of() : result.stream().filter(Objects::nonNull).toList();
-        } catch (final PeopleUnavailableException e) {
-            throw e;
-        } catch (final RuntimeException e) {
-            // The message may hold the response, which may hold names: never logged
-            log.warn("Spexregister could not be reached ({})", e.getClass().getSimpleName());
-            throw new PeopleUnavailableException("Spexregister could not be reached");
+    /**
+     * Waits a moment before the next attempt, so that a restart or a hiccup can pass; returns false when interrupted.
+     */
+    private static boolean pause() {
+        try {
+            Thread.sleep(RETRY_PAUSE_MILLIS);
+            return true;
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
     /**
      * A spexare's part in one production.
      *
+     * @param name         given names and surname, null unless names were asked for
+     * @param firstName    given names, null unless names were asked for
+     * @param lastName     surname, null unless names were asked for
      * @param spexId       the spex or revival
      * @param taskIds      the tasks they held
      * @param characterIds the characters they played
      */
-    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, UUID spexId,
-                              @Nullable List<UUID> taskIds, @Nullable List<UUID> characterIds) {
+    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                              @Nullable String lastName, UUID spexId, @Nullable List<UUID> taskIds,
+                              @Nullable List<UUID> characterIds) {
+
+        public Names names() {
+            return new Names(name, firstName, lastName);
+        }
     }
 
-    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name) {
+    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                          @Nullable String lastName) {
+
+        public Names names() {
+            return new Names(name, firstName, lastName);
+        }
+    }
+
+    /**
+     * A spexare's name as Spexregister gives it: whole, and as given names and surname.
+     */
+    public record Names(@Nullable String name, @Nullable String firstName, @Nullable String lastName) {
     }
 
     /**

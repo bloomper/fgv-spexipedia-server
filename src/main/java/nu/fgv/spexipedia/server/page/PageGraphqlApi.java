@@ -182,6 +182,11 @@ public class PageGraphqlApi {
         return service.setPublished(Ids.require(spexId), published);
     }
 
+    @MutationMapping
+    public int spexPagesPublish(@Argument final @Nullable List<String> spexIds) {
+        return service.publishAll(spexIds == null ? null : spexIds.stream().map(Ids::require).toList());
+    }
+
     // SpexPage ---------------------------------------------------------------------------------------------------------
 
     @SchemaMapping(typeName = "SpexPage", field = "spex")

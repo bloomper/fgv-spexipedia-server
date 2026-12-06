@@ -59,7 +59,7 @@ public final class PackagePlan {
     public static final String ORIGINAL = "{{original}}";
 
     private static final Pattern LEADING = Pattern.compile("^\\s*(\\d{1,3})\\b[\\s.\\-_)]*(.*)$");
-    private static final Set<String> IMAGES = Set.of("jpg", "jpeg", "png", "gif", "webp");
+    private static final Set<String> IMAGES = Set.of("jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "heic", "heif", "svg");
     private static final Set<String> AUDIO = Set.of("mp3", "flac", "wav", "m4a", "aac", "ogg", "aif", "aiff");
     private static final Set<String> VIDEO = Set.of("mp4", "mov", "m4v", "mkv", "avi", "mts", "mpg", "mpeg", "wmv");
     private static final Set<String> PHOTOS = Set.of("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "tif", "tiff",

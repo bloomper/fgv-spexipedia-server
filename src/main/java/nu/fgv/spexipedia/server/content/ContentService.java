@@ -778,6 +778,33 @@ public class ContentService {
         return ContentDtos.toDto(number);
     }
 
+    /**
+     * EDITOR (an import). Every unresolved credit, for looking the names up again; at most {@code limit}.
+     */
+    @Transactional(readOnly = true)
+    public List<ListStore.UnresolvedCredit> unresolvedCreditsToResolve(final int limit) {
+        callerService.current().requireEditor();
+        return lists.unresolvedCredits(Math.clamp(limit, 1, 20_000));
+    }
+
+    /**
+     * EDITOR (an import). Resolves a credit that is still unresolved, by the keys {@link #unresolvedCreditsToResolve}
+     * gives; returns whether it was resolved. The number is not changed otherwise, so an import still updates it.
+     */
+    @Transactional
+    public boolean resolveCreditByKeys(final long numberKey, final long kindKey, final int position, final CreditRef ref) {
+        callerService.current().requireEditor();
+
+        final SpexNumber number = numberRepository.findById(numberKey).orElse(null);
+
+        if (number == null || !lists.resolveCredit(number.getId(), kindKey, position, credit(ref))) {
+            return false;
+        }
+        auditService.record("UPDATE", "NUMBER", number.getUuid(),
+                StoredText.of("audit.number.resolveCredit", number.getTitle(), number.getSpex().label()));
+        return true;
+    }
+
     public Map<Long, List<Long>> numberCharacters(final Collection<Long> numberKeys) {
         return lists.numberCharacters(numberKeys);
     }

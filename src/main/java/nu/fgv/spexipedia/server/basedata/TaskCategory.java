@@ -18,6 +18,8 @@ package nu.fgv.spexipedia.server.basedata;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -61,6 +63,19 @@ public class TaskCategory extends AbstractAuditable {
      */
     @Column(name = "instruments", nullable = false)
     private boolean instruments;
+
+    /**
+     * How a spex page orders the category's people.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "person_order", nullable = false)
+    private PersonOrder personOrder = PersonOrder.DEFAULT;
+
+    /**
+     * Whether a spex page shows the category's name over its people; without it they are still a group of their own.
+     */
+    @Column(name = "show_title", nullable = false)
+    private boolean showTitle = true;
 
     @Column(name = "retired", nullable = false)
     private boolean retired;

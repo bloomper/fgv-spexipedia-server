@@ -106,6 +106,15 @@ public class RevisionService {
         return toDtos(repository.findByTargetAndTargetIdOrderByIdDesc(target, targetId));
     }
 
+    /**
+     * The newest revision of the target, without reading the rest of its history.
+     */
+    @Transactional(readOnly = true)
+    public Optional<RevisionDto> latestDto(final RevisionTarget target, final UUID targetId) {
+        return repository.findFirstByTargetAndTargetIdOrderByIdDesc(target, targetId)
+                .map(revision -> toDtos(List.of(revision)).getFirst());
+    }
+
     @Transactional(readOnly = true)
     public Optional<Revision> find(final UUID id) {
         return repository.findByUuid(id);

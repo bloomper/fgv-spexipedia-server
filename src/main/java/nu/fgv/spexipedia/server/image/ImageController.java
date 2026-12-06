@@ -29,8 +29,8 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Image uploads, by {@code AUTHOR}: one file per request, as {@code multipart/form-data}. JPEG, PNG, WebP, TIFF and
- * HEIC up to 50 MB. The answer is the image, with its addresses; it is placed on a page with the GraphQL API.
+ * Image uploads, by {@code AUTHOR}: one file per request, as {@code multipart/form-data}. JPEG, PNG, WebP, GIF, TIFF,
+ * HEIC and SVG (without active content or external references) up to 50 MB. The answer is the image, with its addresses; it is placed on a page with the GraphQL API.
  *
  * @author Anders Jacobsson
  * @since 1.0

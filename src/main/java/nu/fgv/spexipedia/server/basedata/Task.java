@@ -63,6 +63,12 @@ public class Task extends AbstractAuditable {
     @Column(name = "board", nullable = false)
     private boolean board;
 
+    /**
+     * Where it comes in its category on spex pages; tasks with the same position come by name.
+     */
+    @Column(name = "position", nullable = false)
+    private int position;
+
     @Column(name = "retired", nullable = false)
     private boolean retired;
 }

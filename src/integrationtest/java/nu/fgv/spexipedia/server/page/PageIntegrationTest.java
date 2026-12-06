@@ -109,10 +109,10 @@ class PageIntegrationTest extends AbstractIntegrationTest {
                 .variable("s", spex).variable("p", SPEXARE).execute().path("spexPageUpdate").hasValue();
         WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).withRequestBody(matchingJsonPath("$.variables.names", equalTo("false")))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
-                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": null}]}}""".formatted(SPEXARE))));
+                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": null, "firstName": null, "lastName": null}]}}""".formatted(SPEXARE))));
         WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).withRequestBody(matchingJsonPath("$.variables.names", equalTo("true")))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
-                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": "Bertil Basson"}]}}""".formatted(SPEXARE))));
+                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": "Bertil Basson", "firstName": "Bertil", "lastName": "Basson"}]}}""".formatted(SPEXARE))));
 
         graphQl(null).document("query($s: ID!) { spex(id: $s) { page { vestWornBy { person { id nickname name url } } } } }").variable("s", spex).execute()
                 .path("spex.page.vestWornBy.person.nickname").entity(String.class).isEqualTo("Basen")
@@ -135,5 +135,77 @@ class PageIntegrationTest extends AbstractIntegrationTest {
         graphQl(null).document("query($s: ID!) { spex(id: $s) { title people { available board { task { name } } } } }").variable("s", spex).execute()
                 .path("spex.title").entity(String.class).isEqualTo("Lasse-Maja")
                 .path("spex.people.available").entity(Boolean.class).isEqualTo(false);
+    }
+
+    @Test
+    void aPageShowsThePeopleOfItsOwnProductionInTheOrderTheirCategoryChose() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String narren = createCharacter(spex, "Narren");
+        final String revival = graphQl(EDITOR).document("mutation($p: ID!) { spexRevivalCreate(parentId: $p, year: \"2013\") { id } }")
+                .variable("p", spex).execute().path("spexRevivalCreate.id").entity(String.class).get();
+        final String category = graphQl(EDITOR).document("mutation { taskCategoryCreate(input: {name: \"Teknik\", actorPresent: false}) { id personOrder showTitle } }")
+                .execute()
+                .path("taskCategoryCreate.personOrder").entity(String.class).isEqualTo("TASK_LAST_NAME")
+                .path("taskCategoryCreate.showTitle").entity(Boolean.class).isEqualTo(true)
+                .path("taskCategoryCreate.id").entity(String.class).get();
+        final String sound = task("Ljud", category, 2);
+        final String light = task("Ljus", category, 1);
+
+        publish(spex);
+        publish(revival);
+        spexregisterAnswers("SpexipediaParticipants", """
+                {"spexipediaParticipants": [
+                  {"spexareId": "00000000-0000-7000-a000-000000000001", "nickname": "Bärtil", "name": "Bertil Ågren", "firstName": "Bertil", "lastName": "Ågren", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]},
+                  {"spexareId": "00000000-0000-7000-a000-000000000002", "nickname": "Annan", "name": "Anna Berg", "firstName": "Anna", "lastName": "Berg", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": []},
+                  {"spexareId": "00000000-0000-7000-a000-000000000003", "nickname": "Cissi", "name": "Cecilia Andersson", "firstName": "Cecilia", "lastName": "Andersson", "spexId": "%1$s", "taskIds": ["%4$s"], "characterIds": []},
+                  {"spexareId": "00000000-0000-7000-a000-000000000004", "nickname": "Dadde", "name": "David Dahl", "firstName": "David", "lastName": "Dahl", "spexId": "%2$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]}
+                ]}""".formatted(spex, revival, sound, light, narren));
+
+        final String people = "query($s: ID!) { spex(id: $s) { people { tasks { spex { id } task { name } people { name } } } characters { playedBy(spexId: $s) { person { name } } } } }";
+
+        // By task (Ljus has the lower position), then by last name: Berg before Ågren. The revival's people are its own.
+        graphQl(MEMBER).document(people).variable("s", spex).execute()
+                .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljus", "Ljud")
+                .path("spex.people.tasks[*].spex.id").entityList(String.class).containsExactly(spex, spex)
+                .path("spex.people.tasks[1].people[*].name").entityList(String.class).containsExactly("Anna Berg", "Bertil Ågren")
+                .path("spex.characters[0].playedBy[*].person.name").entityList(String.class).containsExactly("Bertil Ågren");
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { characters { playedBy(spexId: $s) { person { firstName lastName } } } } }")
+                .variable("s", spex).execute()
+                .path("spex.characters[0].playedBy[0].person.firstName").entity(String.class).isEqualTo("Bertil")
+                .path("spex.characters[0].playedBy[0].person.lastName").entity(String.class).isEqualTo("Ågren");
+        graphQl(MEMBER).document(people).variable("s", revival).execute()
+                .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljud")
+                .path("spex.people.tasks[0].people[*].name").entityList(String.class).containsExactly("David Dahl")
+                .path("spex.characters[0].playedBy[*].person.name").entityList(String.class).containsExactly("David Dahl");
+        // Without spexId, a character's players in every production
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { characters { playedBy { person { name } } } } }").variable("s", spex).execute()
+                .path("spex.characters[0].playedBy[*].person.name").entityList(String.class).containsExactly("Bertil Ågren", "David Dahl");
+
+        graphQl(EDITOR).document("mutation($c: ID!) { taskCategoryUpdate(id: $c, input: {name: \"Teknik\", actorPresent: false, personOrder: FIRST_NAME, showTitle: false}) { personOrder showTitle } }")
+                .variable("c", category).execute()
+                .path("taskCategoryUpdate.personOrder").entity(String.class).isEqualTo("FIRST_NAME")
+                .path("taskCategoryUpdate.showTitle").entity(Boolean.class).isEqualTo(false);
+        // Left out, they stay as they are
+        graphQl(EDITOR).document("mutation($c: ID!) { taskCategoryUpdate(id: $c, input: {name: \"Teknik\", actorPresent: false}) { personOrder showTitle } }")
+                .variable("c", category).execute()
+                .path("taskCategoryUpdate.personOrder").entity(String.class).isEqualTo("FIRST_NAME")
+                .path("taskCategoryUpdate.showTitle").entity(Boolean.class).isEqualTo(false);
+        // By first name, tasks by the first of their people: Anna (Ljud) before Cecilia (Ljus)
+        graphQl(MEMBER).document(people).variable("s", spex).execute()
+                .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljud", "Ljus")
+                .path("spex.people.tasks[0].people[*].name").entityList(String.class).containsExactly("Anna Berg", "Bertil Ågren");
+        // Visitors see nicknames, in their order
+        graphQl(null).document("query($s: ID!) { spex(id: $s) { people { tasks { task { name } people { nickname } } } } }").variable("s", spex).execute()
+                .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljud", "Ljus")
+                .path("spex.people.tasks[0].people[*].nickname").entityList(String.class).containsExactly("Annan", "Bärtil");
+        graphQl(null).document("query($c: ID!) { taskCategory(id: $c) { tasks { name position } } }").variable("c", category).execute()
+                .path("taskCategory.tasks[*].name").entityList(String.class).containsExactly("Ljus", "Ljud");
+        expectError(graphQl(EDITOR).document("mutation($c: ID!) { taskCreate(input: {name: \"Rök\", categoryId: $c, position: -1}) { id } }")
+                .variable("c", category).execute(), "BAD_REQUEST");
+    }
+
+    private String task(final String name, final String categoryId, final int position) {
+        return graphQl(EDITOR).document("mutation($n: String!, $c: ID!, $p: Int) { taskCreate(input: {name: $n, categoryId: $c, position: $p}) { id } }")
+                .variable("n", name).variable("c", categoryId).variable("p", position).execute().path("taskCreate.id").entity(String.class).get();
     }
 }

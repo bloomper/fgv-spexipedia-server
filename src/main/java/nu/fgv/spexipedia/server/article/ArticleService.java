@@ -465,7 +465,19 @@ public class ArticleService {
      * a viewer with access there.
      */
     public String html(final @Nullable String body) {
-        return markdown.render(body, this::pathByTitle, ref -> links == null ? null : links.materialLink(ref).orElse(null));
+        // One lookup per title, however often an article links to it
+        final Map<String, Optional<String>> paths = new java.util.HashMap<>();
+
+        return markdown.render(body, title -> paths.computeIfAbsent(title, t -> Optional.ofNullable(pathByTitle(t))).orElse(null),
+                ref -> links == null ? null : links.materialLink(ref).orElse(null));
+    }
+
+    /**
+     * The table of contents of Markdown. The headings do not depend on where links go, so it renders without looking
+     * any link up.
+     */
+    public List<MarkdownRenderer.Heading> tocOfMarkdown(final @Nullable String body) {
+        return toc(markdown.render(body, _ -> null));
     }
 
     @Transactional
@@ -595,11 +607,45 @@ public class ArticleService {
 
         final Article article = require(id);
 
+        setPublished(article, published);
+        return toDto(article);
+    }
+
+    private void setPublished(final Article article, final boolean published) {
         article.setPublished(published);
         events.publishEvent(new IndexEvent(SearchKind.ARTICLE, article.getUuid()));
-        auditService.record(published ? "PUBLISH" : "UNPUBLISH", "ARTICLE", id,
+        auditService.record(published ? "PUBLISH" : "UNPUBLISH", "ARTICLE", article.getUuid(),
                 StoredText.of(published ? "audit.article.publish" : "audit.article.unpublish", article.getTitle()));
-        return toDto(article);
+    }
+
+    /**
+     * The most articles one call publishes by id.
+     */
+    public static final int MAX_BULK = 1000;
+
+    /**
+     * AUTHOR. Publishes the articles given, or without ids every unpublished article that is not in the trash, each as
+     * {@link #setPublished(UUID, boolean)} does (search index, audit log). Articles already published, and those in
+     * the trash, are left as they are. Returns how many were published.
+     */
+    @Transactional
+    public int publishAll(final @Nullable List<UUID> ids) {
+        callerService.current().requireAuthor();
+        if (ids != null && ids.size() > MAX_BULK) {
+            throw new BadRequestException("error.tooMany", MAX_BULK);
+        }
+
+        final List<Article> articles = ids == null ? repository.findAllLive()
+                : ids.stream().distinct().map(this::require).toList();
+        int published = 0;
+
+        for (final Article article : articles) {
+            if (!article.isPublished() && article.getTrashedAt() == null) {
+                setPublished(article, true);
+                published++;
+            }
+        }
+        return published;
     }
 
     /**
@@ -874,8 +920,34 @@ public class ArticleService {
     public ArticleCategoryDto importCategory(final @Nullable UUID existingId, final String name,
                                              final @Nullable String description, final @Nullable List<String> parents) {
         final List<UUID> parentIds = parents == null ? null : categoryIds(parents);
+        // An article or a subcategory of an earlier batch may have created the category by its name already
+        final List<ArticleCategory> sameName = categoryRepository.findByName(name.strip());
+        final UUID target = existingId != null ? existingId
+                : sameName.stream().findFirst().map(ArticleCategory::getUuid).orElse(null);
 
-        return existingId == null ? createCategory(name, description, parentIds) : updateCategory(existingId, name, description, parentIds);
+        if (target == null) {
+            return createCategory(name, description, parentIds);
+        }
+        final ArticleCategory keep = categoryRepository.findByUuid(target).orElse(null);
+
+        if (keep != null) {
+            sameName.stream().filter(other -> !other.getId().equals(keep.getId())).forEach(other -> mergeCategory(other, keep));
+        }
+        return updateCategory(target, name, description, parentIds);
+    }
+
+    /**
+     * Moves what is in the duplicate to the category that stays (its articles, subcategories and parents), and removes it.
+     */
+    private void mergeCategory(final ArticleCategory duplicate, final ArticleCategory keep) {
+        jdbc.sql("INSERT IGNORE INTO article_article_category (article_id, category_id) SELECT article_id, :keep FROM article_article_category WHERE category_id = :dup")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("INSERT IGNORE INTO article_category_parent (category_id, parent_id) SELECT category_id, :keep FROM article_category_parent WHERE parent_id = :dup AND category_id <> :keep")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("INSERT IGNORE INTO article_category_parent (category_id, parent_id) SELECT :keep, parent_id FROM article_category_parent WHERE category_id = :dup AND parent_id <> :keep")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("DELETE FROM article_category WHERE id = :dup").param("dup", duplicate.getId()).update();
+        auditService.record("DELETE", "ARTICLE_CATEGORY", duplicate.getUuid(), StoredText.of("audit.articleCategory.update", keep.getName()));
     }
 
     @Transactional(readOnly = true)

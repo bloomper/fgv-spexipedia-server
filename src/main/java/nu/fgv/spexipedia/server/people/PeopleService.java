@@ -100,7 +100,7 @@ public class PeopleService {
 
             // Keyed by the spexare's id, which a visitor's PersonDto doesn't show
             for (final SpexregisterClient.Spexare spexare : client.spexare(ids, member.isPresent())) {
-                person(spexare.id(), spexare.nickname(), spexare.name(), member.orElse(null))
+                person(spexare.id(), spexare.nickname(), spexare.names(), member.orElse(null))
                         .ifPresent(person -> people.putIfAbsent(spexare.id(), person));
             }
             return Optional.of(people);
@@ -121,7 +121,7 @@ public class PeopleService {
         }
         try {
             return client.search(q.strip()).stream()
-                    .map(spexare -> person(spexare.id(), spexare.nickname(), spexare.name(), caller))
+                    .map(spexare -> person(spexare.id(), spexare.nickname(), spexare.names(), caller))
                     .flatMap(Optional::stream)
                     .toList();
         } catch (final PeopleUnavailableException e) {
@@ -130,7 +130,7 @@ public class PeopleService {
     }
 
     private Optional<Shown> shown(final Participant participant, final @Nullable Caller member) {
-        return person(participant.spexareId(), participant.nickname(), participant.name(), member)
+        return person(participant.spexareId(), participant.nickname(), participant.names(), member)
                 .map(person -> new Shown(person, participant.spexId(),
                         participant.taskIds() == null ? List.of() : participant.taskIds(),
                         participant.characterIds() == null ? List.of() : participant.characterIds()));
@@ -139,18 +139,25 @@ public class PeopleService {
     /**
      * What the viewer may see of a published spexare; nothing for a visitor when they have no nickname.
      */
-    private Optional<PersonDto> person(final UUID id, final @Nullable String nickname, final @Nullable String name,
+    private Optional<PersonDto> person(final UUID id, final @Nullable String nickname, final SpexregisterClient.Names names,
                                        final @Nullable Caller member) {
-        final String shownNickname = StringUtils.hasText(nickname) ? nickname.strip() : null;
+        final String shownNickname = stripped(nickname);
 
         if (member == null) {
-            return shownNickname == null ? Optional.empty() : Optional.of(new PersonDto(null, shownNickname, null, null));
+            return shownNickname == null ? Optional.empty() : Optional.of(new PersonDto(null, shownNickname, null, null, null, null));
         }
-        if (shownNickname == null && !StringUtils.hasText(name)) {
+
+        final String name = stripped(names.name());
+
+        if (shownNickname == null && name == null) {
             return Optional.empty();
         }
-        return Optional.of(new PersonDto(id, shownNickname, StringUtils.hasText(name) ? name.strip() : null,
+        return Optional.of(new PersonDto(id, shownNickname, name, stripped(names.firstName()), stripped(names.lastName()),
                 spexregisterWeb != null && member.hasAccess(App.SPEXREGISTER) ? spexregisterWeb + "/spexare/" + id : null));
+    }
+
+    private static @Nullable String stripped(final @Nullable String value) {
+        return StringUtils.hasText(value) ? value.strip() : null;
     }
 
     /**

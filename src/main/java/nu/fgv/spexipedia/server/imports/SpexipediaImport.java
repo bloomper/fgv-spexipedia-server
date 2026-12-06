@@ -27,6 +27,7 @@ import nu.fgv.spexipedia.server.content.ContentDtos.CharacterDto;
 import nu.fgv.spexipedia.server.content.ContentDtos.NumberDto;
 import nu.fgv.spexipedia.server.content.ContentService;
 import nu.fgv.spexipedia.server.content.ContentService.NumberCreditInput;
+import nu.fgv.spexipedia.server.content.ListStore;
 import nu.fgv.spexipedia.server.image.Image;
 import nu.fgv.spexipedia.server.image.ImageKind;
 import nu.fgv.spexipedia.server.image.ImageService;
@@ -55,6 +56,8 @@ import nu.fgv.spexipedia.server.page.SpexPageService;
 import nu.fgv.spexipedia.server.people.PeopleService;
 import nu.fgv.spexipedia.server.people.PersonDto;
 import nu.fgv.spexipedia.server.redirect.RedirectService;
+import nu.fgv.spexipedia.server.user.CallerService;
+import nu.fgv.spexipedia.server.user.ImportScope;
 import nu.fgv.spexipedia.server.util.Texts;
 import nu.fgv.spexipedia.server.util.error.BadRequestException;
 import nu.fgv.spexipedia.server.util.error.SpexregisterUnavailableException;
@@ -65,6 +68,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +97,8 @@ public class SpexipediaImport {
     public static final String ARTICLE = "ARTICLE";
     public static final String REDIRECT = "REDIRECT";
 
+    /** The most unresolved credits one call looks at. */
+    private static final int UNRESOLVED_LIMIT = 20_000;
     private static final Pattern IMPORT_IMAGE = Pattern.compile("\\(import:([^)\\s]+)\\)");
 
     private final ImportEngine engine;
@@ -106,12 +112,14 @@ public class SpexipediaImport {
     private final PeopleService people;
     private final ArticleService articles;
     private final RedirectService redirects;
+    private final CallerService callerService;
 
     @SuppressWarnings("java:S107")
     public SpexipediaImport(final ImportEngine engine, final ImportFileStore files, final BaseDataService baseData,
                             final ContentService content, final SpexPageService pages,
                             final SpexPageRepository pageRepository, final ImageService images, final KindService kinds,
-                            final PeopleService people, final ArticleService articles, final RedirectService redirects) {
+                            final PeopleService people, final ArticleService articles, final RedirectService redirects,
+                            final CallerService callerService) {
         this.engine = engine;
         this.files = files;
         this.baseData = baseData;
@@ -123,6 +131,7 @@ public class SpexipediaImport {
         this.people = people;
         this.articles = articles;
         this.redirects = redirects;
+        this.callerService = callerService;
     }
 
     /**
@@ -154,6 +163,67 @@ public class SpexipediaImport {
     public int forget(final String sourcePrefix) {
         return engine.forget(sourcePrefix, List.of(redirectHandler, articleHandler, categoryHandler,
                 numberHandler, sceneHandler, characterHandler, pageHandler, spexHandler));
+    }
+
+    /**
+     * Looks the names of unresolved credits up in Spexregister again (an import that ran while it did not answer leaves
+     * them unresolved, and a known source key with the same content is not applied again): a name that exactly one
+     * published spexare has becomes a reference to them, the others stay unresolved for editors. Stops when Spexregister
+     * does not answer. With {@code dryRun} nothing is changed.
+     */
+    public CreditsResolved resolveCredits(final boolean dryRun) {
+        callerService.current().requireImport();
+        return ImportScope.run(() -> {
+            final List<ListStore.UnresolvedCredit> credits = content.unresolvedCreditsToResolve(UNRESOLVED_LIMIT);
+            // One search per name, however many credits have it
+            final Map<String, Optional<UUID>> spexare = new HashMap<>();
+            int resolved = 0;
+            boolean unavailable = false;
+
+            for (final ListStore.UnresolvedCredit credit : credits) {
+                final String name = credit.name() == null ? "" : credit.name().strip();
+
+                if (name.length() < PeopleService.MIN_QUERY) {
+                    continue;
+                }
+                try {
+                    if (!spexare.containsKey(name)) {
+                        final List<PersonDto> matches = spexareNamed(name);
+
+                        spexare.put(name, matches.size() == 1 ? Optional.ofNullable(matches.getFirst().id()) : Optional.empty());
+                    }
+                } catch (final SpexregisterUnavailableException e) {
+                    unavailable = true;
+                    break;
+                }
+
+                final Optional<UUID> id = spexare.get(name);
+
+                if (id.isPresent() && (dryRun || content.resolveCreditByKeys(credit.numberId(), credit.kindId(), credit.position(),
+                        new ListStore.CreditRef(id.get(), null)))) {
+                    resolved++;
+                }
+            }
+            return new CreditsResolved(resolved, dryRun ? credits.size() - resolved : (int) content.countUnresolvedCredits(), unavailable);
+        });
+    }
+
+    /**
+     * What {@link #resolveCredits} did: how many credits were resolved (would be, in a dry run), how many are still
+     * unresolved, and whether it stopped because Spexregister did not answer.
+     */
+    public record CreditsResolved(int resolved, int remaining, boolean spexregisterUnavailable) {
+    }
+
+    /**
+     * The published spexare whose name is the one given, in any case.
+     *
+     * @throws SpexregisterUnavailableException when Spexregister does not answer
+     */
+    private List<PersonDto> spexareNamed(final String name) {
+        return people.search(name).stream()
+                .filter(person -> person.name() != null && person.name().equalsIgnoreCase(name))
+                .toList();
     }
 
     private static int sizeOf(final @Nullable List<?> list) {
@@ -261,9 +331,7 @@ public class SpexipediaImport {
         // An initial or a single letter cannot be looked up (the search refuses it), so it is no one's: unresolved, no warning
         if (name.strip().length() >= PeopleService.MIN_QUERY) {
             try {
-                matches = people.search(name).stream()
-                        .filter(person -> person.name() != null && person.name().equalsIgnoreCase(name))
-                        .toList();
+                matches = spexareNamed(name);
             } catch (final SpexregisterUnavailableException e) {
                 batch.warn("import.warning.spexregisterDown", name);
             }

@@ -30,14 +30,17 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * GraphQL for articles, their categories and revisions, and the recent changes.
@@ -181,6 +184,11 @@ public class ArticleGraphqlApi {
     }
 
     @MutationMapping
+    public int articlesPublish(@Argument final @Nullable List<String> ids) {
+        return service.publishAll(ids == null ? null : ids.stream().map(Ids::require).toList());
+    }
+
+    @MutationMapping
     public boolean articleTrash(@Argument final String id, @Argument final boolean withChildren) {
         return service.trash(Ids.require(id), withChildren);
     }
@@ -217,18 +225,23 @@ public class ArticleGraphqlApi {
         return service.html(article.body());
     }
 
-    @SchemaMapping(typeName = "Article")
-    public List<ArticleCategoryDto> categories(final ArticleDto article) {
-        final Map<Long, ArticleCategoryDto> categories = service.categoriesByKeys(article.categoryKeys());
+    /**
+     * The categories of many articles at once: the counts behind them are read once, not once per article.
+     */
+    @BatchMapping(typeName = "Article")
+    public Map<ArticleDto, List<ArticleCategoryDto>> categories(final List<ArticleDto> articles) {
+        final Set<Long> keys = articles.stream().flatMap(article -> article.categoryKeys().stream()).collect(Collectors.toSet());
+        final Map<Long, ArticleCategoryDto> categories = keys.isEmpty() ? Map.of() : service.categoriesByKeys(keys);
+        final Map<ArticleDto, List<ArticleCategoryDto>> result = new HashMap<>();
 
-        return article.categoryKeys().stream().map(categories::get).filter(java.util.Objects::nonNull).toList();
+        articles.forEach(article -> result.put(article,
+                article.categoryKeys().stream().map(categories::get).filter(java.util.Objects::nonNull).toList()));
+        return result;
     }
 
     @SchemaMapping(typeName = "Article")
     public @Nullable RevisionDto revision(final ArticleDto article) {
-        final List<RevisionDto> history = revisionService.history(RevisionTarget.ARTICLE, article.id());
-
-        return history.isEmpty() ? null : history.getFirst();
+        return revisionService.latestDto(RevisionTarget.ARTICLE, article.id()).orElse(null);
     }
 
     @SchemaMapping(typeName = "Article")
@@ -271,16 +284,20 @@ public class ArticleGraphqlApi {
 
     @SchemaMapping(typeName = "Article")
     public List<MarkdownRenderer.Heading> toc(final ArticleDto article) {
-        return service.toc(service.html(article.body()));
+        return service.tocOfMarkdown(article.body());
     }
 
     // ArticleCategory --------------------------------------------------------------------------------------------------
 
-    @SchemaMapping(typeName = "ArticleCategory")
-    public List<ArticleCategoryDto> parents(final ArticleCategoryDto category) {
-        final Map<Long, ArticleCategoryDto> parents = service.categoriesByKeys(category.parentKeys());
+    @BatchMapping(typeName = "ArticleCategory")
+    public Map<ArticleCategoryDto, List<ArticleCategoryDto>> parents(final List<ArticleCategoryDto> categories) {
+        final Set<Long> keys = categories.stream().flatMap(category -> category.parentKeys().stream()).collect(Collectors.toSet());
+        final Map<Long, ArticleCategoryDto> parents = keys.isEmpty() ? Map.of() : service.categoriesByKeys(keys);
+        final Map<ArticleCategoryDto, List<ArticleCategoryDto>> result = new HashMap<>();
 
-        return category.parentKeys().stream().map(parents::get).filter(java.util.Objects::nonNull).toList();
+        categories.forEach(category -> result.put(category,
+                category.parentKeys().stream().map(parents::get).filter(java.util.Objects::nonNull).toList()));
+        return result;
     }
 
     @SchemaMapping(typeName = "ArticleCategory")

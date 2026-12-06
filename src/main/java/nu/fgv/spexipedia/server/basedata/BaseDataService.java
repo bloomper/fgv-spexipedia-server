@@ -244,7 +244,7 @@ public class BaseDataService {
 
     @Transactional(readOnly = true)
     public List<TaskDto> tasksOfCategory(final long categoryKey, final boolean includeRetired) {
-        return taskCategoryRepository.findById(categoryKey).map(category -> taskRepository.findByCategoryOrderByNameAsc(category).stream()
+        return taskCategoryRepository.findById(categoryKey).map(category -> taskRepository.findByCategoryOrderByPositionAscNameAsc(category).stream()
                 .filter(task -> includeRetired || !task.isRetired())
                 .map(BaseDataDtos::toDto)
                 .toList()).orElse(List.of());
@@ -477,6 +477,14 @@ public class BaseDataService {
         return Slugs.unique(spex.getYear() + " " + spex.effectiveTitle(), spex.getYear(), spexRepository::existsBySlug);
     }
 
+    /**
+     * Every spex as an entity, originals and revivals; retired ones only with includeRetired.
+     */
+    @Transactional(readOnly = true)
+    public List<Spex> spexEntities(final boolean includeRetired) {
+        return spexRepository.findAllWithParents().stream().filter(spex -> includeRetired || !spex.isRetired()).toList();
+    }
+
     public Spex requireSpex(final UUID id) {
         return spexRepository.findByUuid(resolve(BaseDataKind.SPEX, id)).orElseThrow(() -> new ResourceNotFoundException(Spex.class, id));
     }
@@ -519,7 +527,8 @@ public class BaseDataService {
     // Task categories and tasks ----------------------------------------------------------------------------------------
 
     @Transactional
-    public TaskCategoryDto createTaskCategory(final String name, final boolean actorPresent, final boolean instruments) {
+    public TaskCategoryDto createTaskCategory(final String name, final boolean actorPresent, final boolean instruments,
+                                              final @Nullable PersonOrder personOrder, final @Nullable Boolean showTitle) {
         callerService.current().requireEditor();
 
         final TaskCategory category = new TaskCategory();
@@ -528,6 +537,8 @@ public class BaseDataService {
         category.setName(Texts.required(name, 255, "name"));
         category.setActorPresent(actorPresent);
         category.setInstruments(instruments);
+        category.setPersonOrder(PersonOrder.orDefault(personOrder));
+        category.setShowTitle(showTitle == null || showTitle);
         taskCategoryRepository.save(category);
         changed(category);
         auditService.record("CREATE", "TASK_CATEGORY", category.getUuid(), StoredText.of("audit.taskCategory.create", category.getName()));
@@ -535,7 +546,8 @@ public class BaseDataService {
     }
 
     @Transactional
-    public TaskCategoryDto updateTaskCategory(final UUID id, final String name, final boolean actorPresent, final boolean instruments) {
+    public TaskCategoryDto updateTaskCategory(final UUID id, final String name, final boolean actorPresent, final boolean instruments,
+                                              final @Nullable PersonOrder personOrder, final @Nullable Boolean showTitle) {
         callerService.current().requireEditor();
 
         final TaskCategory category = requireTaskCategory(id);
@@ -543,13 +555,19 @@ public class BaseDataService {
         category.setName(Texts.required(name, 255, "name"));
         category.setActorPresent(actorPresent);
         category.setInstruments(instruments);
+        if (personOrder != null) {
+            category.setPersonOrder(personOrder);
+        }
+        if (showTitle != null) {
+            category.setShowTitle(showTitle);
+        }
         changed(category);
         auditService.record("UPDATE", "TASK_CATEGORY", id, StoredText.of("audit.taskCategory.update", category.getName()));
         return BaseDataDtos.toDto(category);
     }
 
     @Transactional
-    public TaskDto createTask(final String name, final UUID categoryId, final boolean board) {
+    public TaskDto createTask(final String name, final UUID categoryId, final boolean board, final @Nullable Integer position) {
         callerService.current().requireEditor();
 
         final Task task = new Task();
@@ -558,6 +576,7 @@ public class BaseDataService {
         task.setName(Texts.required(name, 255, "name"));
         task.setCategory(requireTaskCategory(categoryId));
         task.setBoard(board);
+        task.setPosition(position(position, 0));
         taskRepository.save(task);
         changed(task);
         auditService.record("CREATE", "TASK", task.getUuid(), StoredText.of("audit.task.create", task.getName()));
@@ -565,7 +584,8 @@ public class BaseDataService {
     }
 
     @Transactional
-    public TaskDto updateTask(final UUID id, final String name, final UUID categoryId, final boolean board) {
+    public TaskDto updateTask(final UUID id, final String name, final UUID categoryId, final boolean board,
+                              final @Nullable Integer position) {
         callerService.current().requireEditor();
 
         final Task task = requireTask(id);
@@ -573,9 +593,23 @@ public class BaseDataService {
         task.setName(Texts.required(name, 255, "name"));
         task.setCategory(requireTaskCategory(categoryId));
         task.setBoard(board);
+        task.setPosition(position(position, task.getPosition()));
         changed(task);
         auditService.record("UPDATE", "TASK", id, StoredText.of("audit.task.update", task.getName()));
         return BaseDataDtos.toDto(task);
+    }
+
+    /**
+     * A task's position: from 0 to 9999, or the given fallback when none is given.
+     */
+    private static int position(final @Nullable Integer position, final int fallback) {
+        if (position == null) {
+            return fallback;
+        }
+        if (position < 0 || position > 9999) {
+            throw new BadRequestException("error.task.position");
+        }
+        return position;
     }
 
     TaskCategory requireTaskCategory(final UUID id) {

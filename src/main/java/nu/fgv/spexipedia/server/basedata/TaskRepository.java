@@ -36,7 +36,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
 
     List<Task> findByUuidIn(Collection<UUID> uuids);
 
-    List<Task> findByCategoryOrderByNameAsc(TaskCategory category);
+    List<Task> findByCategoryOrderByPositionAscNameAsc(TaskCategory category);
 
     @Query("SELECT t FROM Task t JOIN FETCH t.category c ORDER BY c.name, t.name")
     List<Task> findAllWithCategories();

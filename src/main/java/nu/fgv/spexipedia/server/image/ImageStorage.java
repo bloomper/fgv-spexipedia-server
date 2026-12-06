@@ -66,6 +66,13 @@ public class ImageStorage {
         return folder(id).resolve(size.fileName() + "." + extension);
     }
 
+    /**
+     * An SVG image as it is, published beside its variants: one file serves every size.
+     */
+    public Path vector(final UUID id) {
+        return folder(id).resolve(ImageService.VECTOR);
+    }
+
     public Path newUpload() throws IOException {
         return Files.createTempFile(uploads, "upload-", ".tmp");
     }

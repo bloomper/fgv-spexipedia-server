@@ -16,6 +16,7 @@
 
 package nu.fgv.spexipedia.server.imports;
 
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -79,6 +83,88 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
         graphQl(EDITOR).document("{ unresolvedCredits { total credits { name kind { nameSv } } } }").execute()
                 .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1)
                 .path("unresolvedCredits.credits[0].name").entity(String.class).isEqualTo("Anna Spexare");
+    }
+
+    private static final String RESOLVE = "mutation($dryRun: Boolean!) { importResolveCredits(dryRun: $dryRun) { resolved remaining spexregisterUnavailable } }";
+
+    @Test
+    void unresolvedCreditsAreLookedUpAgainWhenSpexregisterAnswers() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String token = serviceToken(MIGRATION);
+        final String spexare = "00000000-0000-7000-8000-0000000000a1";
+
+        // The import ran while Spexregister did not answer: the lyricist is unresolved
+        WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).willReturn(aResponse().withStatus(503)));
+        graphQlWithToken(token).document(BATCH)
+                .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
+                .variable("dryRun", false).execute()
+                .path("importBatch.items[0].warnings").entityList(String.class).hasSize(2);
+
+        // Still down: it stops, and changes nothing
+        graphQlWithToken(token).document(RESOLVE).variable("dryRun", false).execute()
+                .path("importResolveCredits.spexregisterUnavailable").entity(Boolean.class).isEqualTo(true)
+                .path("importResolveCredits.resolved").entity(Integer.class).isEqualTo(0)
+                .path("importResolveCredits.remaining").entity(Integer.class).isEqualTo(1);
+
+        WIREMOCK.resetAll();
+        spexregisterAnswers("SpexipediaSpexareSearch",
+                "{\"spexipediaSpexareSearch\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\", \"firstName\": \"Anna\", \"lastName\": \"Spexare\"}]}");
+        // The page shows the spexare by id
+        spexregisterAnswers("query SpexipediaSpexare(",
+                "{\"spexipediaSpexare\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\", \"firstName\": \"Anna\", \"lastName\": \"Spexare\"}]}");
+
+        // A dry run says what would happen
+        graphQlWithToken(token).document(RESOLVE).variable("dryRun", true).execute()
+                .path("importResolveCredits.resolved").entity(Integer.class).isEqualTo(1)
+                .path("importResolveCredits.remaining").entity(Integer.class).isEqualTo(0);
+        graphQl(EDITOR).document("{ unresolvedCredits { total } }").execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1);
+
+        graphQlWithToken(token).document(RESOLVE).variable("dryRun", false).execute()
+                .path("importResolveCredits.spexregisterUnavailable").entity(Boolean.class).isEqualTo(false)
+                .path("importResolveCredits.resolved").entity(Integer.class).isEqualTo(1)
+                .path("importResolveCredits.remaining").entity(Integer.class).isEqualTo(0);
+        graphQl(EDITOR).document(NUMBERS).variable("id", spex).execute()
+                .path("spex.numbers[0].credits[*].credit.unresolved").entityList(Boolean.class).containsExactly(false, false)
+                .path("spex.numbers[0].credits[0].credit.person.id").entity(String.class).isEqualTo(spexare);
+
+        // The number is still the import's: the same source key and content stay unchanged, not kept
+        graphQlWithToken(token).document(BATCH)
+                .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
+                .variable("dryRun", false).execute()
+                .path("importBatch.unchanged").entity(Integer.class).isEqualTo(1);
+    }
+
+    @Test
+    void aLookupThatFailsOnceIsTriedAgain() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+
+        // The first call to Spexregister fails, the second answers
+        WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).inScenario("hiccup").whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withStatus(503)).willSetStateTo("up"));
+        WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).inScenario("hiccup").whenScenarioStateIs("up")
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("{\"data\": {\"spexipediaSpexareSearch\": []}}")));
+        graphQlWithToken(serviceToken(MIGRATION)).document(BATCH)
+                .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
+                .variable("dryRun", false).execute()
+                .path("importBatch.items[0].warnings").entityList(String.class).hasSize(0);
+    }
+
+    @Test
+    void namesWithNoSingleMatchStayUnresolvedAndOnlyImportMayLookThemUp() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String token = serviceToken(MIGRATION);
+
+        spexregisterAnswers("SpexipediaSpexareSearch", "{\"spexipediaSpexareSearch\": []}");
+        graphQlWithToken(token).document(BATCH)
+                .variable("input", Map.of("numbers", List.of(number(spex, "test:1984/1", "Haralds entré", "Sång"))))
+                .variable("dryRun", false).execute().path("importBatch.created").entity(Integer.class).isEqualTo(1);
+
+        graphQlWithToken(token).document(RESOLVE).variable("dryRun", false).execute()
+                .path("importResolveCredits.resolved").entity(Integer.class).isEqualTo(0)
+                .path("importResolveCredits.remaining").entity(Integer.class).isEqualTo(1);
+        expectError(graphQl(ADMIN).document(RESOLVE).variable("dryRun", false).execute(), "FORBIDDEN");
+        expectError(graphQl(EDITOR).document(RESOLVE).variable("dryRun", false).execute(), "FORBIDDEN");
     }
 
     @Test
