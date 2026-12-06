@@ -117,7 +117,7 @@ public class SampleDataImporter {
             "revision", "redirect", "search_document", "number_character", "number_credit",
             "spex_number", "character_image", "spex_character", "scene", "revival_change", "spex_page_photo",
             "spex_page_image", "spex_section", "spex_fact", "spex_page", "id_alias", "sync_consumer",
-            "image", "audit_entry", "app_user");
+            "image", "audit_entry");
     private static final String[][] ORIGINALS = {
             {"Dancing Queen", "ABBA", "Benny Andersson, Björn Ulvaeus"}, {"Waterloo", "ABBA", "Benny Andersson, Björn Ulvaeus"},
             {"Bohemian Rhapsody", "Queen", "Freddie Mercury"}, {"Hallelujah", "Leonard Cohen", "Leonard Cohen"},

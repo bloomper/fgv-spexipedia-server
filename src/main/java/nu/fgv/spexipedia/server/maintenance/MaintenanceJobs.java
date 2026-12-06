@@ -24,7 +24,6 @@ import nu.fgv.spexipedia.server.image.ImageService;
 import nu.fgv.spexipedia.server.imports.ImportFileStore;
 import nu.fgv.spexipedia.server.links.LinkService;
 import nu.fgv.spexipedia.server.search.SearchService;
-import nu.fgv.spexipedia.server.user.CallerService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -54,8 +53,7 @@ public class MaintenanceJobs {
 
     @Autowired
     public MaintenanceJobs(final ImageService imageService, final LinkService linkService, final SearchService searchService,
-                           final SyncNotifier syncNotifier, final CallerService callerService,
-                           final ArticleService articleService, final ImportFileStore importFiles,
+                           final SyncNotifier syncNotifier, final ArticleService articleService, final ImportFileStore importFiles,
                            final nu.fgv.spexipedia.server.spexpackage.PackageService packages) {
         this(Map.of(
                 MaintenanceJob.IMAGE_VARIANTS, imageService::makeMissingVariants,
@@ -67,7 +65,6 @@ public class MaintenanceJobs {
                     importFiles.cleanUp();
                 },
                 MaintenanceJob.RETENTION, () -> {
-                    callerService.cleanUp();
                     articleService.cleanUpEditing();
                     packages.cleanUp();
                 }

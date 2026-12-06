@@ -43,13 +43,8 @@ public class MeGraphqlApi {
      */
     @QueryMapping
     public @Nullable MeDto me() {
-        return callerService.currentIfAny().map(caller -> {
-            if (caller.isUser()) {
-                callerService.record(caller);
-            }
-            return new MeDto(caller.username(), caller.displayName(), null,
-                    caller.roles().stream().map(Enum::name).sorted().toList());
-        }).orElse(null);
+        return callerService.currentIfAny().map(caller -> new MeDto(caller.username(), caller.displayName(), null,
+                caller.roles().stream().map(Enum::name).sorted().toList())).orElse(null);
     }
 
     public record MeDto(String username, @Nullable String displayName, @Nullable String email, List<String> roles) {

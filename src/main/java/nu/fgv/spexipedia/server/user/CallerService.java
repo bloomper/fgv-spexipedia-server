@@ -17,25 +17,14 @@
 
 package nu.fgv.spexipedia.server.user;
 
-import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import nu.fgv.spexipedia.server.util.security.SecurityUtil;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -44,29 +33,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Resolves the caller from the access token, and records people who log in so that admins can see who uses Spexipedia. Records are deleted 36 months after the person was last seen (section 7 of the spec).
+ * Resolves the caller from the access token. Spexipedia keeps no record of who logs in.
  *
  * @author Anders Jacobsson
  * @since 1.0
  */
-@Slf4j
 @Service
 public class CallerService {
 
-    static final int RETENTION_MONTHS = 36;
     private static final String PREFIX = "ROLE_" + SecurityUtil.CLIENT_ID + "_";
-    private static final Duration LAST_SEEN_RESOLUTION = Duration.ofMinutes(10);
-
-    private final AppUserRepository repository;
-    private final Clock clock;
-    private final TransactionTemplate transactionTemplate;
-
-    public CallerService(final AppUserRepository repository, final Clock clock, final PlatformTransactionManager transactionManager) {
-        this.repository = repository;
-        this.clock = clock;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    }
 
     public static Caller fromJwt(final Jwt jwt, final Collection<String> authorities) {
         final Set<Role> roles = EnumSet.noneOf(Role.class);
@@ -134,54 +109,5 @@ public class CallerService {
 
         roles.addAll(List.of(Role.USER, Role.AUTHOR, Role.EDITOR));
         return new Caller(caller.subject(), caller.username(), caller.displayName(), roles, caller.apps());
-    }
-
-    /**
-     * Records the caller as a user, or refreshes their username, name and when they were last seen.
-     */
-    public AppUser record(final Caller caller) {
-        try {
-            return Objects.requireNonNull(transactionTemplate.execute(_ -> recordInTransaction(caller)));
-        } catch (final DataIntegrityViolationException e) {
-            // Two first requests from the same user, e.g. two GraphQL fields, raced to insert them; now the row exists
-            return Objects.requireNonNull(transactionTemplate.execute(_ -> recordInTransaction(caller)));
-        }
-    }
-
-    private AppUser recordInTransaction(final Caller caller) {
-        final Instant now = clock.instant();
-        final AppUser user = repository.findBySubject(caller.subject()).orElseGet(() -> {
-            final AppUser created = new AppUser();
-
-            created.setSubject(caller.subject());
-            created.setCreatedAt(now);
-            created.setLastSeenAt(now);
-            return created;
-        });
-
-        if (user.getId() == null
-                || !caller.username().equals(user.getUsername())
-                || !Objects.equals(caller.displayName(), user.getDisplayName())
-                || user.getLastSeenAt().plus(LAST_SEEN_RESOLUTION).isBefore(now)) {
-            user.setUsername(caller.username());
-            user.setDisplayName(caller.displayName());
-            user.setLastSeenAt(now);
-            return repository.save(user);
-        }
-        return user;
-    }
-
-    /**
-     * Deletes the records of people who have not logged in for 36 months.
-     */
-    @SchedulerLock(name = "user-retention", lockAtMostFor = "PT10M")
-    @Transactional
-    public void cleanUp() {
-        final Instant before = clock.instant().atZone(ZoneOffset.UTC).minusMonths(RETENTION_MONTHS).toInstant();
-        final long deleted = repository.deleteByLastSeenAtBefore(before);
-
-        if (deleted > 0) {
-            log.info("Deleted {} users not seen for {} months", deleted, RETENTION_MONTHS);
-        }
     }
 }

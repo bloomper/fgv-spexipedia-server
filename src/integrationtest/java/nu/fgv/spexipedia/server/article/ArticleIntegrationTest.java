@@ -114,6 +114,19 @@ class ArticleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void othersSeeWhoIsEditingByName() {
+        final String article = create(MEMBER, "Repetitionerna", "PUBLIC");
+        final String editingBy = "query($id: ID!) { article(id: $id) { editingBy } }";
+
+        graphQl(MEMBER).document("mutation($id: ID!) { articleEditing(id: $id) { id } }").variable("id", article).execute()
+                .path("articleEditing.id").hasValue();
+        graphQl(AUTHOR).document(editingBy).variable("id", article).execute()
+                .path("article.editingBy").entityList(String.class).containsExactly("Lisa Test");
+        graphQl(MEMBER).document(editingBy).variable("id", article).execute()
+                .path("article.editingBy").entityList(String.class).hasSize(0);
+    }
+
+    @Test
     void thePreviewAndThePagesTextsAreRenderedAsArticlesAre() {
         final String article = create(MEMBER, "Spexets traditioner", "PUBLIC");
 
