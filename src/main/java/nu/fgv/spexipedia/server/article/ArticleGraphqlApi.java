@@ -241,9 +241,7 @@ public class ArticleGraphqlApi {
 
     @SchemaMapping(typeName = "Article")
     public @Nullable RevisionDto revision(final ArticleDto article) {
-        final List<RevisionDto> history = revisionService.history(RevisionTarget.ARTICLE, article.id());
-
-        return history.isEmpty() ? null : history.getFirst();
+        return revisionService.latestDto(RevisionTarget.ARTICLE, article.id()).orElse(null);
     }
 
     @SchemaMapping(typeName = "Article")
