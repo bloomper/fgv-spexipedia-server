@@ -1031,6 +1031,8 @@ type Image {
     fullUrl: String!
     "The same sizes as JPEG, for previews elsewhere."
     pageJpegUrl: String!
+    "For an SVG image, the image itself as SVG under /media/, which pages show at any size; null for others. The WebP and JPEG variants are drawn from it, for what needs a raster image."
+    svgUrl: String
     "AUTHOR."
     originalFileName: String
     trashedAt: Instant

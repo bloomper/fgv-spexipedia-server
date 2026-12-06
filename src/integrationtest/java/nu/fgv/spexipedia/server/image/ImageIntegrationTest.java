@@ -69,6 +69,8 @@ class ImageIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(image.get("width")).isEqualTo(1600);
         assertThat((String) image.get("pageUrl")).endsWith("/page.webp");
+        assertThat(image.get("svgUrl")).isNull();
+        assertThat(DATA.resolve("media/images/" + image.get("id") + "/image.svg")).doesNotExist();
         for (final String variant : new String[]{"thumbnail.webp", "page.webp", "full.webp", "page.jpg"}) {
             assertThat(DATA.resolve("media/images/" + image.get("id") + "/" + variant)).exists();
         }
@@ -88,7 +90,7 @@ class ImageIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anSvgGetsVariantsAndOneWithAScriptIsRefused() throws Exception {
+    void anSvgIsPublishedAsItIsBesideItsVariantsAndOneWithAScriptIsRefused() throws Exception {
         final String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 20\"><rect width=\"40\" height=\"20\" fill=\"#36c\"/></svg>";
         final Map<?, ?> image = upload(AUTHOR, svg.getBytes(StandardCharsets.UTF_8), "logo.svg");
 
@@ -98,6 +100,8 @@ class ImageIntegrationTest extends AbstractIntegrationTest {
             assertThat(DATA.resolve("media/images/" + image.get("id") + "/" + variant)).exists();
         }
         assertThat(ImageIO.read(DATA.resolve("media/images/" + image.get("id") + "/thumbnail.jpg").toFile()).getWidth()).isEqualTo(320);
+        assertThat((String) image.get("svgUrl")).endsWith("/images/" + image.get("id") + "/image.svg");
+        assertThat(DATA.resolve("media/images/" + image.get("id") + "/image.svg")).hasContent(svg);
 
         final String script = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
 

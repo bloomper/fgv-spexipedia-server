@@ -65,6 +65,10 @@ import java.util.stream.Collectors;
 public class ImageService {
 
     static final String DONE = Arrays.stream(ImageSize.values()).map(ImageSize::fileName).collect(Collectors.joining(","));
+    /**
+     * The file name of an SVG image as it is, published beside its WebP and JPEG variants.
+     */
+    static final String VECTOR = "image.svg";
     private static final int MAX_CAPTION = 1000;
 
     private final ImageRepository repository;
@@ -203,17 +207,27 @@ public class ImageService {
         }
     }
 
+    private static boolean isSvg(final Image image) {
+        return Svg.CONTENT_TYPE.equals(image.getContentType());
+    }
+
     /**
-     * Makes the image's variants; on failure they are left to the maintenance job.
+     * Makes the image's variants; on failure they are left to the maintenance job. An SVG is also published as it is
+     * ({@link #VECTOR}): Svg found it free of script and external references, and the media server sends it with a
+     * policy that lets it run and load nothing. The pages show it; the raster variants remain for what needs one
+     * (og:image, the other applications' posters).
      */
     void makeVariants(final Image image) {
         try {
+            if (isSvg(image)) {
+                Files.copy(storage.original(image.getUuid()), storage.vector(image.getUuid()), StandardCopyOption.REPLACE_EXISTING);
+            }
             for (final ImageSize size : ImageSize.values()) {
                 magick.resize(storage.original(image.getUuid()), size.size(), storage.variant(image.getUuid(), size, "webp"));
                 magick.resize(storage.original(image.getUuid()), size.size(), storage.variant(image.getUuid(), size, "jpg"));
             }
             image.setVariantWidths(DONE);
-        } catch (final ImageMagick.ConversionException e) {
+        } catch (final ImageMagick.ConversionException | IOException e) {
             log.warn("Could not make the variants of image {}: {}", image.getUuid(), e.getMessage());
             image.setVariantWidths("");
         }
@@ -232,7 +246,8 @@ public class ImageService {
         repository.findAll().stream()
                 .filter(image -> image.getTrashedAt() == null && image.hasVariants())
                 .filter(image -> Arrays.stream(ImageSize.values())
-                        .anyMatch(size -> !Files.exists(storage.variant(image.getUuid(), size, "webp"))))
+                        .anyMatch(size -> !Files.exists(storage.variant(image.getUuid(), size, "webp")))
+                        || isSvg(image) && !Files.exists(storage.vector(image.getUuid())))
                 .forEach(this::makeVariants);
     }
 
@@ -361,7 +376,8 @@ public class ImageService {
         final String alt = Objects.requireNonNullElse(StringUtils.hasText(image.getAlt()) ? image.getAlt() : image.getCaption(), "");
         final ImageDto dto = new ImageDto(id, image.getKind(), image.getCaption(), alt, image.getWidth(), image.getHeight(),
                 url(id, ImageSize.THUMBNAIL, "webp"), url(id, ImageSize.PAGE, "webp"), url(id, ImageSize.FULL, "webp"),
-                url(id, ImageSize.PAGE, "jpg"), image.getOriginalFileName(), image.getTrashedAt());
+                url(id, ImageSize.PAGE, "jpg"), isSvg(image) ? "%s/images/%s/%s".formatted(baseUrl, id, VECTOR) : null,
+                image.getOriginalFileName(), image.getTrashedAt());
 
         return author ? dto : dto.forPublic();
     }
