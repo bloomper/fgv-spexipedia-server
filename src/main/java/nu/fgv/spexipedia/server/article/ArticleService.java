@@ -732,12 +732,15 @@ public class ArticleService {
         final Caller caller = callerService.current();
 
         caller.requireUser();
-        callerService.record(caller);
 
         final Article article = requireVisible(id);
+        final String name = Objects.requireNonNullElse(caller.displayName(), caller.username());
 
-        jdbc.sql("INSERT INTO article_editing (article_id, subject, since) VALUES (:a, :s, :t) ON DUPLICATE KEY UPDATE since = :t")
-                .param("a", article.getId()).param("s", caller.subject()).param("t", java.sql.Timestamp.from(clock.instant()))
+        jdbc.sql("""
+                        INSERT INTO article_editing (article_id, subject, name, since) VALUES (:a, :s, :n, :t)
+                        ON DUPLICATE KEY UPDATE name = :n, since = :t""")
+                .param("a", article.getId()).param("s", caller.subject()).param("n", name)
+                .param("t", java.sql.Timestamp.from(clock.instant()))
                 .update();
         return toDto(article);
     }
@@ -757,8 +760,8 @@ public class ArticleService {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT COALESCE(u.display_name, u.username) FROM article_editing e JOIN app_user u ON u.subject = e.subject
-                        WHERE e.article_id = :a AND e.subject <> :s AND e.since > :since ORDER BY e.since""")
+                        SELECT name FROM article_editing
+                        WHERE article_id = :a AND subject <> :s AND since > :since ORDER BY since""")
                 .param("a", articleKey).param("s", caller.subject())
                 .param("since", java.sql.Timestamp.from(clock.instant().minus(EDITING)))
                 .query(String.class)
@@ -766,7 +769,7 @@ public class ArticleService {
     }
 
     /**
-     * Forgets who was editing long ago. Part of the maintenance job RETENTION.
+     * Forgets who was editing more than an hour ago. Part of the maintenance job RETENTION.
      */
     @Transactional
     public void cleanUpEditing() {

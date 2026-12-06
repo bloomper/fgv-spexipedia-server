@@ -2,22 +2,6 @@
 -- internal. Base data keeps the UUIDs it has in the other applications. Nothing here holds a spexare's name: credits
 -- and the vest hold Spexregister's spexare UUIDs only.
 
--- People who have logged in: identity reference, username and display name; deleted 36 months after they were last seen
-CREATE TABLE app_user
-(
-    id           BIGINT       NOT NULL AUTO_INCREMENT,
-    subject      VARCHAR(64)  NOT NULL,
-    username     VARCHAR(255) NOT NULL,
-    display_name VARCHAR(255) NULL,
-    created_at   DATETIME(6)  NOT NULL,
-    last_seen_at DATETIME(6)  NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_app_user_subject UNIQUE (subject),
-    INDEX idx_app_user_last_seen (last_seen_at)
-) ENGINE = InnoDB
-  DEFAULT CHARSET = utf8mb4
-  COLLATE = utf8mb4_0900_ai_ci;
-
 -- Uploaded images: the original and its variants are files under images/<uuid>/
 CREATE TABLE image
 (
@@ -495,12 +479,13 @@ CREATE TABLE article_article_category
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
 
--- Who is editing an article now
+-- Who is editing an article now, with the name shown to others; a row is deleted an hour after it was last refreshed
 CREATE TABLE article_editing
 (
-    article_id BIGINT      NOT NULL,
-    subject    VARCHAR(64) NOT NULL,
-    since      DATETIME(6) NOT NULL,
+    article_id BIGINT       NOT NULL,
+    subject    VARCHAR(64)  NOT NULL,
+    name       VARCHAR(255) NOT NULL,
+    since      DATETIME(6)  NOT NULL,
     PRIMARY KEY (article_id, subject),
     CONSTRAINT fk_article_editing_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE CASCADE
 ) ENGINE = InnoDB

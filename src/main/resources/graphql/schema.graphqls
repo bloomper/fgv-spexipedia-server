@@ -1494,7 +1494,8 @@ type AuditActor {
 """
 A scheduled maintenance job: making missing image variants (IMAGE_VARIANTS), checking the links to the other
 applications (LINK_CHECK), rebuilding the search index (SEARCH_REBUILD), sending notifications that failed
-(SYNC_NOTIFY), removing unfinished uploads (UPLOAD_CLEANUP) and deleting people past their retention (RETENTION).
+(SYNC_NOTIFY), removing unfinished uploads and old import files (UPLOAD_CLEANUP), and removing who-is-editing marks
+and applied spex packages that are no longer needed (RETENTION).
 """
 enum MaintenanceJob {
     IMAGE_VARIANTS

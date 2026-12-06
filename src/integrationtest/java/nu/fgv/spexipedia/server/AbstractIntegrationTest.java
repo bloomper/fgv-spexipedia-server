@@ -105,7 +105,7 @@ public abstract class AbstractIntegrationTest {
             "revision", "redirect", "search_document", "number_character", "number_credit",
             "spex_number", "character_image", "spex_character", "scene", "revival_change", "spex_page_photo",
             "spex_page_image", "spex_section", "spex_page", "spex", "spex_category", "task", "task_category", "id_alias", "sync_consumer",
-            "change_feed_entry", "image", "audit_entry", "app_user");
+            "change_feed_entry", "image", "audit_entry");
 
     @ServiceConnection
     private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
