@@ -375,11 +375,47 @@ public class SpexPageService {
         final Spex spex = baseData.requireSpex(spexId);
         final SpexPage page = pageOf(spex);
 
+        setPublished(spex, page, published);
+        return toDto(page);
+    }
+
+    private void setPublished(final Spex spex, final SpexPage page, final boolean published) {
         page.setPublished(published);
         events.publishEvent(new IndexEvent(SearchKind.SPEX, spex.getUuid()));
         auditService.record(published ? "PUBLISH" : "UNPUBLISH", "SPEX_PAGE", spex.getUuid(),
                 StoredText.of(published ? "audit.spexPage.publish" : "audit.spexPage.unpublish", spex.label()));
-        return toDto(page);
+    }
+
+    /**
+     * The most spex pages one call publishes by id.
+     */
+    public static final int MAX_BULK = 1000;
+
+    /**
+     * EDITOR. Publishes the pages of the spex given, or without ids every unpublished page of a spex that is not
+     * retired, each as {@link #setPublished(UUID, boolean)} does (search index, audit log). Pages already published are
+     * left as they are. Returns how many were published.
+     */
+    @Transactional
+    public int publishAll(final @Nullable List<UUID> spexIds) {
+        callerService.current().requireEditor();
+        if (spexIds != null && spexIds.size() > MAX_BULK) {
+            throw new BadRequestException("error.tooMany", MAX_BULK);
+        }
+
+        final List<Spex> spex = spexIds == null ? baseData.spexEntities(false)
+                : spexIds.stream().distinct().map(baseData::requireSpex).toList();
+        int published = 0;
+
+        for (final Spex one : spex) {
+            final SpexPage page = pageOf(one);
+
+            if (!page.isPublished()) {
+                setPublished(one, page, true);
+                published++;
+            }
+        }
+        return published;
     }
 
     /**

@@ -477,6 +477,14 @@ public class BaseDataService {
         return Slugs.unique(spex.getYear() + " " + spex.effectiveTitle(), spex.getYear(), spexRepository::existsBySlug);
     }
 
+    /**
+     * Every spex as an entity, originals and revivals; retired ones only with includeRetired.
+     */
+    @Transactional(readOnly = true)
+    public List<Spex> spexEntities(final boolean includeRetired) {
+        return spexRepository.findAllWithParents().stream().filter(spex -> includeRetired || !spex.isRetired()).toList();
+    }
+
     public Spex requireSpex(final UUID id) {
         return spexRepository.findByUuid(resolve(BaseDataKind.SPEX, id)).orElseThrow(() -> new ResourceNotFoundException(Spex.class, id));
     }

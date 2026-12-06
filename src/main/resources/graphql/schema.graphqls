@@ -184,6 +184,8 @@ type Mutation {
     spexPageSetRebus(spexId: ID!, rebusImageId: ID, solutionImageId: ID): SpexPage!
     "EDITOR."
     spexPageSetPublished(spexId: ID!, published: Boolean!): SpexPage!
+    "EDITOR. Publishes the pages of the spex given (at most 1000), or without spexIds every unpublished page of a spex that is not retired, each as spexPageSetPublished does; pages already published are left as they are. Returns how many were published."
+    spexPagesPublish(spexIds: [ID!]): Int!
 
     "USER. New articles start unpublished."
     articleCreate(input: ArticleInput!): Article!
@@ -195,6 +197,8 @@ type Mutation {
     articleRestore(id: ID!, revisionId: ID!): Article!
     "AUTHOR."
     articleSetPublished(id: ID!, published: Boolean!): Article!
+    "AUTHOR. Publishes the articles given (at most 1000), or without ids every unpublished article not in the trash, each as articleSetPublished does; articles already published or in the trash are left as they are. Returns how many were published."
+    articlesPublish(ids: [ID!]): Int!
     "AUTHOR. Moves the article to the trash; restore with articleRestoreFromTrash. An article with children only withChildren, which trashes them too."
     articleTrash(id: ID!, withChildren: Boolean! = false): Boolean!
     "AUTHOR. Moves an article under another (parentId null for the top), last or at a position from 0; its children move with it."

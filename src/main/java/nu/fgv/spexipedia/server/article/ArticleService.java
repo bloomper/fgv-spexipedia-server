@@ -595,11 +595,45 @@ public class ArticleService {
 
         final Article article = require(id);
 
+        setPublished(article, published);
+        return toDto(article);
+    }
+
+    private void setPublished(final Article article, final boolean published) {
         article.setPublished(published);
         events.publishEvent(new IndexEvent(SearchKind.ARTICLE, article.getUuid()));
-        auditService.record(published ? "PUBLISH" : "UNPUBLISH", "ARTICLE", id,
+        auditService.record(published ? "PUBLISH" : "UNPUBLISH", "ARTICLE", article.getUuid(),
                 StoredText.of(published ? "audit.article.publish" : "audit.article.unpublish", article.getTitle()));
-        return toDto(article);
+    }
+
+    /**
+     * The most articles one call publishes by id.
+     */
+    public static final int MAX_BULK = 1000;
+
+    /**
+     * AUTHOR. Publishes the articles given, or without ids every unpublished article that is not in the trash, each as
+     * {@link #setPublished(UUID, boolean)} does (search index, audit log). Articles already published, and those in
+     * the trash, are left as they are. Returns how many were published.
+     */
+    @Transactional
+    public int publishAll(final @Nullable List<UUID> ids) {
+        callerService.current().requireAuthor();
+        if (ids != null && ids.size() > MAX_BULK) {
+            throw new BadRequestException("error.tooMany", MAX_BULK);
+        }
+
+        final List<Article> articles = ids == null ? repository.findAllLive()
+                : ids.stream().distinct().map(this::require).toList();
+        int published = 0;
+
+        for (final Article article : articles) {
+            if (!article.isPublished() && article.getTrashedAt() == null) {
+                setPublished(article, true);
+                published++;
+            }
+        }
+        return published;
     }
 
     /**

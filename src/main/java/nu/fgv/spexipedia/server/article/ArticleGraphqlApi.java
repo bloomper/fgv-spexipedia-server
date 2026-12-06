@@ -181,6 +181,11 @@ public class ArticleGraphqlApi {
     }
 
     @MutationMapping
+    public int articlesPublish(@Argument final @Nullable List<String> ids) {
+        return service.publishAll(ids == null ? null : ids.stream().map(Ids::require).toList());
+    }
+
+    @MutationMapping
     public boolean articleTrash(@Argument final String id, @Argument final boolean withChildren) {
         return service.trash(Ids.require(id), withChildren);
     }
