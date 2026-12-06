@@ -31,7 +31,8 @@ import java.util.function.Function;
  * category's tasks each with its people; the order decides both. Visitors see nicknames only, so for them people come
  * by nickname whatever the order.
  * <p>
- * Spexregister gives a person's name as one text; the last word is taken as the last name and the rest as the first.
+ * Spexregister gives a person's given names and surname apart; when it gives only the whole name, the last word is
+ * taken as the last name and the rest as the first.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -78,6 +79,13 @@ public enum PersonOrder {
     String key(final PersonDto person) {
         if (person.name() == null || person.name().isBlank()) {
             return Objects.requireNonNullElse(person.nickname(), "");
+        }
+
+        final String first = person.firstName() == null ? "" : person.firstName().strip();
+        final String last = person.lastName() == null ? "" : person.lastName().strip();
+
+        if (!first.isEmpty() || !last.isEmpty()) {
+            return (lastNameFirst ? last + " " + first : first + " " + last).strip();
         }
 
         final String name = person.name().strip();

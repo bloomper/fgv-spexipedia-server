@@ -1102,8 +1102,12 @@ type Person {
     "USER."
     id: ID
     nickname: String
-    "USER."
+    "USER. Given names and surname."
     name: String
+    "USER. Given names (first and middle), as Spexregister has them."
+    firstName: String
+    "USER. Surname, as Spexregister has them."
+    lastName: String
     "The spexare's page in Spexregister, for users with access to it."
     url: String
 }

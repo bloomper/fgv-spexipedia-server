@@ -108,10 +108,10 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
 
         WIREMOCK.resetAll();
         spexregisterAnswers("SpexipediaSpexareSearch",
-                "{\"spexipediaSpexareSearch\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\"}]}");
+                "{\"spexipediaSpexareSearch\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\", \"firstName\": \"Anna\", \"lastName\": \"Spexare\"}]}");
         // The page shows the spexare by id
         spexregisterAnswers("query SpexipediaSpexare(",
-                "{\"spexipediaSpexare\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\"}]}");
+                "{\"spexipediaSpexare\": [{\"id\": \"" + spexare + "\", \"nickname\": \"Anna\", \"name\": \"Anna Spexare\", \"firstName\": \"Anna\", \"lastName\": \"Spexare\"}]}");
 
         // A dry run says what would happen
         graphQlWithToken(token).document(RESOLVE).variable("dryRun", true).execute()

@@ -62,14 +62,17 @@ class PeopleServiceTest {
     void visitorsSeeNicknamesOnlyAndNamesAreNeverAskedFor() {
         when(callerService.currentIfAny()).thenReturn(Optional.empty());
         when(client.participants(List.of(SPEX), false)).thenReturn(List.of(
-                new Participant(WITH_NICKNAME, "Basen", null, SPEX, List.of(), List.of()),
-                new Participant(WITHOUT_NICKNAME, null, null, SPEX, List.of(), List.of())));
+                new Participant(WITH_NICKNAME, "Basen", "Bertil Basson", "Bertil", "Basson", SPEX, List.of(), List.of()),
+                new Participant(WITHOUT_NICKNAME, null, null, null, null, SPEX, List.of(), List.of())));
 
         final List<PeopleService.Shown> shown = service.participants(List.of(SPEX)).orElseThrow();
 
         assertThat(shown).singleElement().satisfies(s -> {
             assertThat(s.person().nickname()).isEqualTo("Basen");
+            // Even were Spexregister to send names, a visitor gets none
             assertThat(s.person().name()).isNull();
+            assertThat(s.person().firstName()).isNull();
+            assertThat(s.person().lastName()).isNull();
             assertThat(s.person().id()).isNull();
             assertThat(s.person().url()).isNull();
         });
@@ -79,10 +82,12 @@ class PeopleServiceTest {
     @Test
     void membersSeeNamesAndALinkWhenTheyHaveAccessToSpexregister() {
         when(callerService.currentIfAny()).thenReturn(Optional.of(TestCallers.memberWithApps()));
-        when(client.spexare(any(), eq(true))).thenReturn(List.of(new Spexare(WITHOUT_NICKNAME, null, "Greta Gitarr")));
+        when(client.spexare(any(), eq(true))).thenReturn(List.of(new Spexare(WITHOUT_NICKNAME, null, "Greta Maria Gitarr", " Greta Maria ", "Gitarr")));
 
         assertThat(service.spexare(List.of(WITHOUT_NICKNAME)).orElseThrow().get(WITHOUT_NICKNAME)).satisfies(person -> {
-            assertThat(person.name()).isEqualTo("Greta Gitarr");
+            assertThat(person.name()).isEqualTo("Greta Maria Gitarr");
+            assertThat(person.firstName()).isEqualTo("Greta Maria");
+            assertThat(person.lastName()).isEqualTo("Gitarr");
             assertThat(person.url()).isEqualTo("https://register.example/spexare/" + WITHOUT_NICKNAME);
         });
     }
@@ -90,7 +95,7 @@ class PeopleServiceTest {
     @Test
     void membersWithoutAccessToSpexregisterGetNoLink() {
         when(callerService.currentIfAny()).thenReturn(Optional.of(TestCallers.member()));
-        when(client.spexare(any(), eq(true))).thenReturn(List.of(new Spexare(WITH_NICKNAME, "Basen", "Bertil Basson")));
+        when(client.spexare(any(), eq(true))).thenReturn(List.of(new Spexare(WITH_NICKNAME, "Basen", "Bertil Basson", "Bertil", "Basson")));
 
         assertThat(service.spexare(List.of(WITH_NICKNAME)).orElseThrow().get(WITH_NICKNAME).url()).isNull();
     }
@@ -98,8 +103,8 @@ class PeopleServiceTest {
     @Test
     void visitorsGetSpexareByIdThoughTheirIdIsNotShown() {
         when(callerService.currentIfAny()).thenReturn(Optional.empty());
-        when(client.spexare(any(), eq(false))).thenReturn(List.of(new Spexare(WITH_NICKNAME, "Basen", null),
-                new Spexare(WITHOUT_NICKNAME, null, null)));
+        when(client.spexare(any(), eq(false))).thenReturn(List.of(new Spexare(WITH_NICKNAME, "Basen", null, null, null),
+                new Spexare(WITHOUT_NICKNAME, null, null, null, null)));
 
         assertThat(service.spexare(List.of(WITH_NICKNAME, WITHOUT_NICKNAME)).orElseThrow())
                 .containsOnlyKeys(WITH_NICKNAME)

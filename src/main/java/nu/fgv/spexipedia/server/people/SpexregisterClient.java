@@ -48,16 +48,16 @@ public class SpexregisterClient {
     private static final String PARTICIPANTS = """
             query SpexipediaParticipants($spexIds: [ID!]!, $names: Boolean!) {
                 spexipediaParticipants(spexIds: $spexIds, names: $names) {
-                    spexareId nickname name spexId taskIds characterIds
+                    spexareId nickname name firstName lastName spexId taskIds characterIds
                 }
             }""";
     private static final String SPEXARE = """
             query SpexipediaSpexare($ids: [ID!]!, $names: Boolean!) {
-                spexipediaSpexare(ids: $ids, names: $names) { id nickname name }
+                spexipediaSpexare(ids: $ids, names: $names) { id nickname name firstName lastName }
             }""";
     private static final String SEARCH = """
             query SpexipediaSpexareSearch($q: String!) {
-                spexipediaSpexareSearch(q: $q, first: 25) { id nickname name }
+                spexipediaSpexareSearch(q: $q, first: 25) { id nickname name firstName lastName }
             }""";
 
     /** A call that cannot reach Spexregister is tried once more, after a short pause. */
@@ -149,15 +149,34 @@ public class SpexregisterClient {
     /**
      * A spexare's part in one production.
      *
+     * @param name         given names and surname, null unless names were asked for
+     * @param firstName    given names, null unless names were asked for
+     * @param lastName     surname, null unless names were asked for
      * @param spexId       the spex or revival
      * @param taskIds      the tasks they held
      * @param characterIds the characters they played
      */
-    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, UUID spexId,
-                              @Nullable List<UUID> taskIds, @Nullable List<UUID> characterIds) {
+    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                              @Nullable String lastName, UUID spexId, @Nullable List<UUID> taskIds,
+                              @Nullable List<UUID> characterIds) {
+
+        public Names names() {
+            return new Names(name, firstName, lastName);
+        }
     }
 
-    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name) {
+    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                          @Nullable String lastName) {
+
+        public Names names() {
+            return new Names(name, firstName, lastName);
+        }
+    }
+
+    /**
+     * A spexare's name as Spexregister gives it: whole, and as given names and surname.
+     */
+    public record Names(@Nullable String name, @Nullable String firstName, @Nullable String lastName) {
     }
 
     /**

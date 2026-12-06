@@ -109,10 +109,10 @@ class PageIntegrationTest extends AbstractIntegrationTest {
                 .variable("s", spex).variable("p", SPEXARE).execute().path("spexPageUpdate").hasValue();
         WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).withRequestBody(matchingJsonPath("$.variables.names", equalTo("false")))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
-                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": null}]}}""".formatted(SPEXARE))));
+                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": null, "firstName": null, "lastName": null}]}}""".formatted(SPEXARE))));
         WIREMOCK.stubFor(post(urlEqualTo("/spexregister/graphql")).withRequestBody(matchingJsonPath("$.variables.names", equalTo("true")))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
-                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": "Bertil Basson"}]}}""".formatted(SPEXARE))));
+                        {"data": {"spexipediaSpexare": [{"id": "%s", "nickname": "Basen", "name": "Bertil Basson", "firstName": "Bertil", "lastName": "Basson"}]}}""".formatted(SPEXARE))));
 
         graphQl(null).document("query($s: ID!) { spex(id: $s) { page { vestWornBy { person { id nickname name url } } } } }").variable("s", spex).execute()
                 .path("spex.page.vestWornBy.person.nickname").entity(String.class).isEqualTo("Basen")
@@ -155,10 +155,10 @@ class PageIntegrationTest extends AbstractIntegrationTest {
         publish(revival);
         spexregisterAnswers("SpexipediaParticipants", """
                 {"spexipediaParticipants": [
-                  {"spexareId": "00000000-0000-7000-a000-000000000001", "nickname": "Bärtil", "name": "Bertil Ågren", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]},
-                  {"spexareId": "00000000-0000-7000-a000-000000000002", "nickname": "Annan", "name": "Anna Berg", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": []},
-                  {"spexareId": "00000000-0000-7000-a000-000000000003", "nickname": "Cissi", "name": "Cecilia Andersson", "spexId": "%1$s", "taskIds": ["%4$s"], "characterIds": []},
-                  {"spexareId": "00000000-0000-7000-a000-000000000004", "nickname": "Dadde", "name": "David Dahl", "spexId": "%2$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]}
+                  {"spexareId": "00000000-0000-7000-a000-000000000001", "nickname": "Bärtil", "name": "Bertil Ågren", "firstName": "Bertil", "lastName": "Ågren", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]},
+                  {"spexareId": "00000000-0000-7000-a000-000000000002", "nickname": "Annan", "name": "Anna Berg", "firstName": "Anna", "lastName": "Berg", "spexId": "%1$s", "taskIds": ["%3$s"], "characterIds": []},
+                  {"spexareId": "00000000-0000-7000-a000-000000000003", "nickname": "Cissi", "name": "Cecilia Andersson", "firstName": "Cecilia", "lastName": "Andersson", "spexId": "%1$s", "taskIds": ["%4$s"], "characterIds": []},
+                  {"spexareId": "00000000-0000-7000-a000-000000000004", "nickname": "Dadde", "name": "David Dahl", "firstName": "David", "lastName": "Dahl", "spexId": "%2$s", "taskIds": ["%3$s"], "characterIds": ["%5$s"]}
                 ]}""".formatted(spex, revival, sound, light, narren));
 
         final String people = "query($s: ID!) { spex(id: $s) { people { tasks { spex { id } task { name } people { name } } } characters { playedBy(spexId: $s) { person { name } } } } }";
@@ -169,6 +169,10 @@ class PageIntegrationTest extends AbstractIntegrationTest {
                 .path("spex.people.tasks[*].spex.id").entityList(String.class).containsExactly(spex, spex)
                 .path("spex.people.tasks[1].people[*].name").entityList(String.class).containsExactly("Anna Berg", "Bertil Ågren")
                 .path("spex.characters[0].playedBy[*].person.name").entityList(String.class).containsExactly("Bertil Ågren");
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { characters { playedBy(spexId: $s) { person { firstName lastName } } } } }")
+                .variable("s", spex).execute()
+                .path("spex.characters[0].playedBy[0].person.firstName").entity(String.class).isEqualTo("Bertil")
+                .path("spex.characters[0].playedBy[0].person.lastName").entity(String.class).isEqualTo("Ågren");
         graphQl(MEMBER).document(people).variable("s", revival).execute()
                 .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljud")
                 .path("spex.people.tasks[0].people[*].name").entityList(String.class).containsExactly("David Dahl")
