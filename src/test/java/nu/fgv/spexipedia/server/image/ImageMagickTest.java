@@ -71,6 +71,7 @@ class ImageMagickTest {
     void readsTheFormatFromTheFirstBytes() throws IOException {
         assertThat(ImageMagick.sniff(image("png", 4, 3))).isEqualTo(ImageMagick.Format.PNG);
         assertThat(ImageMagick.sniff(image("jpeg", 4, 3))).isEqualTo(ImageMagick.Format.JPEG);
+        assertThat(ImageMagick.sniff(image("gif", 4, 3))).isEqualTo(ImageMagick.Format.GIF);
 
         final Path svg = Files.writeString(folder.resolve("picture.png"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
 
@@ -116,5 +117,17 @@ class ImageMagickTest {
         assertThat(ImageMagick.sniff(webp)).isEqualTo(ImageMagick.Format.WEBP);
         assertThat(ImageMagick.sniff(jpeg)).isEqualTo(ImageMagick.Format.JPEG);
         assertThat(magick.identify(jpeg).width()).isEqualTo(100);
+    }
+
+    @Test
+    void readsAGifAndMakesStillVariantsOfIt() throws IOException {
+        final ImageMagick magick = magick();
+        final Path source = image("gif", 400, 300);
+        final Path webp = folder.resolve("gif-page.webp");
+
+        assertThat(magick.identify(source).contentType()).isEqualTo("image/gif");
+        magick.resize(source, 100, webp);
+        assertThat(ImageMagick.sniff(webp)).isEqualTo(ImageMagick.Format.WEBP);
+        assertThat(magick.identify(webp).width()).isEqualTo(100);
     }
 }

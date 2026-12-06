@@ -25,5 +25,5 @@
   <policy domain="filter" rights="none" pattern="*"/>
   <policy domain="path" rights="none" pattern="@*"/>
   <policy domain="coder" rights="none" pattern="*"/>
-  <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,PNG,WEBP,TIFF,TIF,HEIC,HEIF,INFO}"/>
+  <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,PNG,WEBP,GIF,TIFF,TIF,HEIC,HEIF,INFO}"/>
 </policymap>

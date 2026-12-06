@@ -38,8 +38,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Reads and converts images with ImageMagick ({@code magick} 7 or {@code convert} 6), which reads JPEG, PNG, WebP,
- * TIFF and HEIC. Only the first frame of a file is used; orientation is applied and metadata (positions, cameras) is
- * stripped from what it writes.
+ * GIF, TIFF and HEIC. Only the first frame of a file is used: the variants of an animated GIF (or WebP) are still
+ * images of its first frame, while the original is kept as uploaded. Orientation is applied and metadata (positions,
+ * cameras) is stripped from what it writes.
  * <p>
  * Uploads are untrusted: the format is told from the file's first bytes, never left to ImageMagick, and the input is
  * prefixed with its coder (e.g. {@code jpeg:}), so that no other coder (SVG, MVG, MSL, text, URLs) ever reads it.
@@ -117,6 +118,9 @@ public class ImageMagick {
         }
         if (startsWith(head, 0, 'R', 'I', 'F', 'F') && startsWith(head, 8, 'W', 'E', 'B', 'P')) {
             return Format.WEBP;
+        }
+        if (startsWith(head, 0, 'G', 'I', 'F', '8', '7', 'a') || startsWith(head, 0, 'G', 'I', 'F', '8', '9', 'a')) {
+            return Format.GIF;
         }
         if (startsWith(head, 0, 'I', 'I', 0x2A, 0x00) || startsWith(head, 0, 'M', 'M', 0x00, 0x2A)) {
             return Format.TIFF;
@@ -254,6 +258,7 @@ public class ImageMagick {
         JPEG("jpeg", "image/jpeg"),
         PNG("png", "image/png"),
         WEBP("webp", "image/webp"),
+        GIF("gif", "image/gif"),
         TIFF("tiff", "image/tiff"),
         HEIC("heic", "image/heic");
 

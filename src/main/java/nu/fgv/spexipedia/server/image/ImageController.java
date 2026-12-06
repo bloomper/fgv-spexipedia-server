@@ -29,7 +29,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Image uploads, by {@code AUTHOR}: one file per request, as {@code multipart/form-data}. JPEG, PNG, WebP, TIFF and
+ * Image uploads, by {@code AUTHOR}: one file per request, as {@code multipart/form-data}. JPEG, PNG, WebP, GIF, TIFF and
  * HEIC up to 50 MB. The answer is the image, with its addresses; it is placed on a page with the GraphQL API.
  *
  * @author Anders Jacobsson
