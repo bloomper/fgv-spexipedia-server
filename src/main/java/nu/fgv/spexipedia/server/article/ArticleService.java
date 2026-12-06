@@ -908,8 +908,34 @@ public class ArticleService {
     public ArticleCategoryDto importCategory(final @Nullable UUID existingId, final String name,
                                              final @Nullable String description, final @Nullable List<String> parents) {
         final List<UUID> parentIds = parents == null ? null : categoryIds(parents);
+        // An article or a subcategory of an earlier batch may have created the category by its name already
+        final List<ArticleCategory> sameName = categoryRepository.findByName(name.strip());
+        final UUID target = existingId != null ? existingId
+                : sameName.stream().findFirst().map(ArticleCategory::getUuid).orElse(null);
 
-        return existingId == null ? createCategory(name, description, parentIds) : updateCategory(existingId, name, description, parentIds);
+        if (target == null) {
+            return createCategory(name, description, parentIds);
+        }
+        final ArticleCategory keep = categoryRepository.findByUuid(target).orElse(null);
+
+        if (keep != null) {
+            sameName.stream().filter(other -> !other.getId().equals(keep.getId())).forEach(other -> mergeCategory(other, keep));
+        }
+        return updateCategory(target, name, description, parentIds);
+    }
+
+    /**
+     * Moves what is in the duplicate to the category that stays (its articles, subcategories and parents), and removes it.
+     */
+    private void mergeCategory(final ArticleCategory duplicate, final ArticleCategory keep) {
+        jdbc.sql("INSERT IGNORE INTO article_article_category (article_id, category_id) SELECT article_id, :keep FROM article_article_category WHERE category_id = :dup")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("INSERT IGNORE INTO article_category_parent (category_id, parent_id) SELECT category_id, :keep FROM article_category_parent WHERE parent_id = :dup AND category_id <> :keep")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("INSERT IGNORE INTO article_category_parent (category_id, parent_id) SELECT :keep, parent_id FROM article_category_parent WHERE category_id = :dup AND parent_id <> :keep")
+                .param("keep", keep.getId()).param("dup", duplicate.getId()).update();
+        jdbc.sql("DELETE FROM article_category WHERE id = :dup").param("dup", duplicate.getId()).update();
+        auditService.record("DELETE", "ARTICLE_CATEGORY", duplicate.getUuid(), StoredText.of("audit.articleCategory.update", keep.getName()));
     }
 
     @Transactional(readOnly = true)
