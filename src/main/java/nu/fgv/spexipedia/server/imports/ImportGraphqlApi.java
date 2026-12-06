@@ -57,6 +57,11 @@ public class ImportGraphqlApi {
         return service.forget(sourcePrefix);
     }
 
+    @MutationMapping
+    public SpexipediaImport.CreditsResolved importResolveCredits(@Argument final boolean dryRun) {
+        return service.resolveCredits(dryRun);
+    }
+
     /**
      * The record's message in the language asked for, else the request's.
      */

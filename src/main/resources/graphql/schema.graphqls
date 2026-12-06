@@ -1488,6 +1488,17 @@ extend type Mutation {
     importBatch(input: ImportBatchInput!, dryRun: Boolean! = false): ImportResult!
     "IMPORT. Removes what was imported under the source prefix and is still unpublished and unchanged; returns how many."
     importForget(sourcePrefix: String!): Int!
+    "IMPORT. Looks the names of unresolved credits (spec 5.3) up in Spexregister again, for imports that ran while it did not answer: a name that exactly one published spexare has becomes a reference to them. With dryRun nothing is changed."
+    importResolveCredits(dryRun: Boolean! = false): ImportCreditsResult!
+}
+
+type ImportCreditsResult {
+    "Credits that became references to spexare (with dryRun, that would)."
+    resolved: Int!
+    "Credits still unresolved, for editors."
+    remaining: Int!
+    "Whether it stopped because Spexregister did not answer; call again when it does."
+    spexregisterUnavailable: Boolean!
 }
 
 input ImportBatchInput {
