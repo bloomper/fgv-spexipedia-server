@@ -16,7 +16,11 @@ upload.
 
 `POST /api/images`, `multipart/form-data` with the part `file` and the parameter `kind` (`POSTER`, `LOGO`, `CHARACTER`,
 `SECTION` for images of an image section or the vest, `REBUS`, `COVER`, `ARTICLE` or `OTHER`), with an access token holding
-`AUTHOR` on `fgv-spexipedia`. JPEG, PNG, WebP, GIF, TIFF and HEIC up to 50 MB are accepted (an animated GIF's variants show its first frame). The answer is the image as JSON
+`AUTHOR` on `fgv-spexipedia`. JPEG, PNG, WebP, GIF, TIFF, HEIC and SVG up to 50 MB are accepted (an animated GIF's variants show its first frame). An SVG
+is refused (`BAD_REQUEST`) when it has scripts, `on*` event handlers, `foreignObject`, `iframe`, `embed` or `object`,
+`javascript:`, a DOCTYPE or entities, or an external reference (a `href` or `url()` other than a fragment of the document
+or an embedded PNG, JPEG or GIF), or is larger than 10 MB; its variants are rendered at their sizes, and its `width` and
+`height` are those of the largest. Originals are never served. The answer is the image as JSON
 (`id`, `width`, `height`, `thumbnailUrl`, `pageUrl`, `fullUrl`, `pageJpegUrl`, ...); it is placed on a page with the
 GraphQL API.
 

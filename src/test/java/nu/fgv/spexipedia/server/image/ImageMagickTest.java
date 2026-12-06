@@ -74,8 +74,83 @@ class ImageMagickTest {
         assertThat(ImageMagick.sniff(image("gif", 4, 3))).isEqualTo(ImageMagick.Format.GIF);
 
         final Path svg = Files.writeString(folder.resolve("picture.png"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        final Path text = Files.writeString(folder.resolve("picture.svg"), "not <svg> at all");
 
-        assertThat(ImageMagick.sniff(svg)).isNull();
+        assertThat(ImageMagick.sniff(svg)).isEqualTo(ImageMagick.Format.SVG);
+        assertThat(ImageMagick.sniff(text)).isNull();
+    }
+
+    private static final String DRAWING = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!-- a logo -->
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100">
+              <defs><linearGradient id="g"><stop offset="0" stop-color="#003"/><stop offset="1" stop-color="#36c"/></linearGradient></defs>
+              <rect id="r" width="200" height="100" fill="url(#g)"/>
+              <use xlink:href="#r" opacity="0.5"/>
+              <text x="10" y="60" style="fill: white">FGV</text>
+            </svg>
+            """;
+
+    @Test
+    void acceptsAnSvgAndRendersItsVariants() throws IOException {
+        final ImageMagick magick = magick();
+        final Path source = Files.writeString(folder.resolve("logo"), DRAWING);
+        final Path webp = folder.resolve("svg-thumbnail.webp");
+        final Path jpeg = folder.resolve("svg-full.jpg");
+
+        final ImageMagick.Info info = magick.identify(source);
+
+        assertThat(info.contentType()).isEqualTo("image/svg+xml");
+        assertThat(info.width()).isEqualTo(ImageSize.FULL.size());
+        assertThat(info.height()).isEqualTo(ImageSize.FULL.size() / 2);
+
+        magick.resize(source, 320, webp);
+        magick.resize(source, ImageSize.FULL.size(), jpeg);
+
+        assertThat(ImageMagick.sniff(webp)).isEqualTo(ImageMagick.Format.WEBP);
+        assertThat(magick.identify(webp).width()).isEqualTo(320);
+        assertThat(magick.identify(webp).height()).isEqualTo(160);
+        assertThat(ImageMagick.sniff(jpeg)).isEqualTo(ImageMagick.Format.JPEG);
+        assertThat(magick.identify(jpeg).width()).isEqualTo(ImageSize.FULL.size());
+        // Drawn, not an empty canvas: the gradient's dark end on the left
+        assertThat(ImageIO.read(jpeg.toFile()).getRGB(5, 5) & 0xFFFFFF).isNotEqualTo(0xFFFFFF);
+        try (var files = Files.list(folder)) {
+            assertThat(files.map(Path::toString)).noneMatch(name -> name.endsWith(".svg.png"));
+        }
+    }
+
+    @Test
+    void refusesAnSvgWithActiveContentOrExternalReferences() throws IOException {
+        final ImageMagick magick = magick();
+        final String[] unsafe = {
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
+                "<svg xmlns:s=\"http://www.w3.org/2000/svg\"><s:script>alert(1)</s:script></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"/>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><foreignObject><p>x</p></foreignObject></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"javascript:alert(1)\"><rect/></a></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"file:///etc/passwd\"/></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><image xlink:href=\"https://example.com/a.png\"/></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"url(https://example.com/p.svg#g)\"/></svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>@import 'https://example.com/a.css';</style></svg>",
+                "<?xml version=\"1.0\"?><!DOCTYPE svg [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><svg xmlns=\"http://www.w3.org/2000/svg\"><text>&x;</text></svg>",
+                "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"><svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        };
+
+        for (int i = 0; i < unsafe.length; i++) {
+            final Path file = Files.writeString(folder.resolve("unsafe-" + i), unsafe[i]);
+
+            assertThatThrownBy(() -> magick.identify(file))
+                    .as(unsafe[i])
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("error.image.svgUnsafe");
+        }
+    }
+
+    @Test
+    void refusesAnSvgThatCannotBeRead() throws IOException {
+        final Path broken = Files.writeString(folder.resolve("broken-svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect");
+
+        assertThatThrownBy(() -> magick().identify(broken)).isInstanceOf(BadRequestException.class);
     }
 
     @Test

@@ -96,6 +96,7 @@ public class ImageService {
             case "image/webp" -> "webp";
             case "image/gif" -> "gif";
             case "image/tiff" -> "tif";
+            case "image/svg+xml" -> "svg";
             default -> "heic";
         };
     }

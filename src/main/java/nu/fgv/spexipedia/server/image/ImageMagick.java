@@ -38,7 +38,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Reads and converts images with ImageMagick ({@code magick} 7 or {@code convert} 6), which reads JPEG, PNG, WebP,
- * GIF, TIFF and HEIC. Only the first frame of a file is used: the variants of an animated GIF (or WebP) are still
+ * GIF, TIFF and HEIC; SVG is checked and rasterized in the JVM ({@link Svg}) and ImageMagick only gets the PNG it
+ * renders. Only the first frame of a file is used: the variants of an animated GIF (or WebP) are still
  * images of its first frame, while the original is kept as uploaded. Orientation is applied and metadata (positions,
  * cameras) is stripped from what it writes.
  * <p>
@@ -56,7 +57,7 @@ public class ImageMagick {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(120);
     private static final long MAX_PIXELS = 200_000_000L;
-    private static final int HEADER_BYTES = 32;
+    private static final int HEADER_BYTES = Svg.SNIFF_BYTES;
     /**
      * The brands of an ISO base media file (after {@code ftyp}) that are HEIC or HEIF still images.
      */
@@ -129,6 +130,9 @@ public class ImageMagick {
                 && HEIF_BRANDS.contains(new String(head, 8, 4, StandardCharsets.US_ASCII))) {
             return Format.HEIC;
         }
+        if (Svg.sniff(head)) {
+            return Format.SVG;
+        }
         return null;
     }
 
@@ -159,6 +163,19 @@ public class ImageMagick {
 
         if (format == null) {
             throw new BadRequestException("error.image.format");
+        }
+        if (format == Format.SVG) {
+            final int[] size;
+
+            try {
+                size = Svg.identify(file, ImageSize.FULL.size());
+            } catch (final BadRequestException | UncheckedIOException e) {
+                throw e;
+            } catch (final RuntimeException e) {
+                throw new BadRequestException("error.image.unreadable");
+            }
+
+            return new Info(format.contentType(), size[0], size[1]);
         }
 
         final String output;
@@ -193,13 +210,32 @@ public class ImageMagick {
 
     /**
      * Writes the image no wider or taller than {@code size}, never enlarged, without metadata, as WebP or JPEG by the
-     * target's extension.
+     * target's extension. An SVG is rendered at that size (see {@link Svg}).
      */
     public void resize(final Path source, final int size, final Path target) {
         final Format format = sniff(source);
 
         if (format == null) {
             throw new ConversionException("Not an accepted image: " + source);
+        }
+        if (format == Format.SVG) {
+            final Path rendered = target.resolveSibling(target.getFileName() + ".svg.png");
+
+            try {
+                Svg.rasterize(source, size, rendered);
+                resize(rendered, size, target);
+            } catch (final ConversionException e) {
+                throw e;
+            } catch (final RuntimeException e) {
+                throw new ConversionException("The SVG could not be rendered: " + e.getMessage(), e);
+            } finally {
+                try {
+                    Files.deleteIfExists(rendered);
+                } catch (final IOException ignored) {
+                    // The image's folder is removed with the image
+                }
+            }
+            return;
         }
 
         final String extension = target.toString().endsWith(".jpg") ? "jpeg" : "webp";
@@ -260,7 +296,11 @@ public class ImageMagick {
         WEBP("webp", "image/webp"),
         GIF("gif", "image/gif"),
         TIFF("tiff", "image/tiff"),
-        HEIC("heic", "image/heic");
+        HEIC("heic", "image/heic"),
+        /**
+         * Never given to ImageMagick: rasterized by {@link Svg}.
+         */
+        SVG("svg", Svg.CONTENT_TYPE);
 
         private final String coder;
         private final String contentType;
