@@ -188,7 +188,7 @@ public class SpexipediaImport {
                 }
                 try {
                     if (!spexare.containsKey(name)) {
-                        final List<PersonDto> matches = spexareNamed(name);
+                        final List<PersonDto> matches = spexareNamed(name, true);
 
                         spexare.put(name, matches.size() == 1 ? Optional.ofNullable(matches.getFirst().id()) : Optional.empty());
                     }
@@ -216,14 +216,17 @@ public class SpexipediaImport {
     }
 
     /**
-     * The published spexare whose name is the one given, in any case.
+     * The published spexare a credit's name means: see {@link CreditMatching}.
+     *
+     * @param nicknameAllowed whether a nickname alone is enough; not for someone outside FGV
      *
      * @throws SpexregisterUnavailableException when Spexregister does not answer
      */
-    private List<PersonDto> spexareNamed(final String name) {
-        return people.search(name).stream()
-                .filter(person -> person.name() != null && person.name().equalsIgnoreCase(name))
-                .toList();
+    private List<PersonDto> spexareNamed(final String name, final boolean nicknameAllowed) {
+        final CreditMatching.Written written = CreditMatching.Written.of(name);
+
+        return written.plain().length() < PeopleService.MIN_QUERY ? List.of()
+                : CreditMatching.pick(written, people.search(written.plain()), nicknameAllowed);
     }
 
     private static int sizeOf(final @Nullable List<?> list) {
@@ -331,7 +334,7 @@ public class SpexipediaImport {
         // An initial or a single letter cannot be looked up (the search refuses it), so it is no one's: unresolved, no warning
         if (name.strip().length() >= PeopleService.MIN_QUERY) {
             try {
-                matches = spexareNamed(name);
+                matches = spexareNamed(name, !Boolean.TRUE.equals(credit.outsideFgv()));
             } catch (final SpexregisterUnavailableException e) {
                 batch.warn("import.warning.spexregisterDown", name);
             }
