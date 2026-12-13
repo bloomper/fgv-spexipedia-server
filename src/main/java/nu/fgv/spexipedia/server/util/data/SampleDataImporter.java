@@ -116,7 +116,7 @@ public class SampleDataImporter {
     private static final List<String> TABLES = List.of("article_editing", "article_link", "article_article_category", "article", "article_category_parent", "article_category",
             "revision", "redirect", "search_document", "number_character", "number_credit",
             "spex_number", "character_image", "spex_character", "scene", "revival_change", "spex_page_photo",
-            "spex_page_image", "spex_section", "spex_fact", "spex_page", "id_alias", "sync_consumer",
+            "spex_page_image", "spex_section", "spex_fact", "spex_venue", "spex_tour", "spex_page", "id_alias", "sync_consumer",
             "image", "audit_entry");
     private static final String[][] ORIGINALS = {
             {"Dancing Queen", "ABBA", "Benny Andersson, Björn Ulvaeus"}, {"Waterloo", "ABBA", "Benny Andersson, Björn Ulvaeus"},
@@ -377,10 +377,15 @@ public class SampleDataImporter {
                         placed(ImageKind.SECTION, "Tronen", spex)));
                 pageService.setImages(spex.id(), DefaultKinds.VEST, null, List.of(placed(ImageKind.SECTION, "Västen, framsida", spex)));
                 pageService.setImages(spex.id(), DefaultKinds.OTHER_IMAGES_SECTION, DefaultKinds.OTHER_IMAGES, List.of(placed(ImageKind.OTHER, "Programbladet", spex)));
-                pageService.setFacts(spex.id(), List.of(
-                        new SpexPageService.FactInput(DefaultKinds.VENUE, index % 2 == 0 ? "Chalmers kårhus, RunAn" : "Lisebergsteatern"),
-                        new SpexPageService.FactInput(DefaultKinds.PERFORMANCES, String.valueOf(8 + index % 7)),
-                        new SpexPageService.FactInput(DefaultKinds.SETTING, PLACES[index % PLACES.length])));
+                pageService.setFacts(spex.id(), List.of(new SpexPageService.FactInput(DefaultKinds.SETTING, PLACES[index % PLACES.length])));
+                // Home venues (some played in two), and tours for the first: the number counts them all
+                pageService.setPerformances(spex.id(), new SpexPageService.PerformancesInput(8 + index % 7 + (index == 0 ? 5 : 0),
+                        index % 3 == 0 ? List.of("Chalmers kårhus, RunAn", "Stenhammarsalen")
+                                : List.of(index % 2 == 0 ? "Chalmers kårhus, RunAn" : "Lisebergsteatern"),
+                        index != 0 ? List.of() : List.of(
+                                new SpexPageService.TourInput("Helsingfors, Svenska Teatern", spex.year() + "-05-10", spex.year() + "-05-12", 3,
+                                        "Tillsammans med Akademiska Spexet"),
+                                new SpexPageService.TourInput("Stockholm", spex.year() + "-06", null, 2, null))));
                 pageService.setRebus(spex.id(), image(ImageKind.REBUS, 1000, 700, "Programrebus", "☺ + 🎭 = ?").getUuid(),
                         image(ImageKind.REBUS, 1000, 700, "Lösning", spex.title()).getUuid());
             }
@@ -554,6 +559,8 @@ public class SampleDataImporter {
                     uuid("number", revival.id().toString(), "0"));
             pageService.update(revival.id(), new SpexPageService.PageInput(null,
                     "Nyuppsättningen av Lasse-Maja, med en turist från framtiden.", null, null, null, null, null, null));
+            // Its premiere, venue and number of performances, as Nyuppsättning gives them when it is closed
+            pageService.setRevivalPerformances(revival.id(), revival.year() + "-04-18", List.of("Lisebergsteatern"), 4);
             baseData.setPoster(revival.id(), image(ImageKind.POSTER, 900, 1260, "Nyuppsättning " + revival.year(), "Lasse-Maja").getUuid());
             pageService.setPublished(revival.id(), true);
             pageService.setPublished(lasseMaja.get(1).id(), true);

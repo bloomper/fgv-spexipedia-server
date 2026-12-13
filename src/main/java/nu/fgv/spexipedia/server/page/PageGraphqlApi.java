@@ -49,7 +49,7 @@ import java.util.stream.Collectors;
 
 /**
  * GraphQL for spex pages. A revival's page shows what it changed and falls back to its parent's page for the rest: its
- * texts, rebus, vest and images where it has none of its own.
+ * texts, rebus, vest, images and facts where it has none of its own. Where and how often it played is its own.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -94,7 +94,8 @@ public class PageGraphqlApi {
         if (parent == null) {
             return own;
         }
-        return new SpexPageDto(own.spexKey(), own.spexId(), own.premiere(),
+        // Premiere, performances, venues and tours are the production's own: never the original's
+        return new SpexPageDto(own.spexKey(), own.spexId(), own.premiere(), own.performances(),
                 either(own.introduction(), parent.introduction()), either(own.shortDescription(), parent.shortDescription()),
                 either(own.description(), parent.description()),
                 either(own.synopsis(), parent.synopsis()), either(own.rebusKey(), parent.rebusKey()),
@@ -151,6 +152,17 @@ public class PageGraphqlApi {
     public SpexPageDto spexPageSetImages(@Argument final String spexId, @Argument final String sectionId,
                                          @Argument final @Nullable String kindId, @Argument final List<Map<String, String>> images) {
         return service.setImages(Ids.require(spexId), Ids.require(sectionId), Ids.optional(kindId), ContentGraphqlApi.imageRefs(images));
+    }
+
+    @MutationMapping
+    public SpexPageDto spexPageSetPerformances(@Argument final String spexId, @Argument final SpexPageService.PerformancesInput input) {
+        return service.setPerformances(Ids.require(spexId), input);
+    }
+
+    @MutationMapping
+    public SpexPageDto spexRevivalSetPerformances(@Argument final String spexId, @Argument final @Nullable String premiere,
+                                                  @Argument final List<String> venues, @Argument final @Nullable Integer performances) {
+        return service.setRevivalPerformances(Ids.require(spexId), premiere, venues, performances);
     }
 
     @MutationMapping
@@ -254,6 +266,22 @@ public class PageGraphqlApi {
 
         return facts.stream().filter(fact -> kinds.containsKey(fact.kindId()))
                 .map(fact -> new FactDto(kinds.get(fact.kindId()), fact.value())).toList();
+    }
+
+    /**
+     * The venues the production played at home, in order: its own, never its original's.
+     */
+    @SchemaMapping(typeName = "SpexPage")
+    public List<String> venues(final SpexPageDto page) {
+        return service.venues(page.spexKey());
+    }
+
+    /**
+     * The production's tours, in order: its own, never its original's.
+     */
+    @SchemaMapping(typeName = "SpexPage")
+    public List<ListStore.Tour> tours(final SpexPageDto page) {
+        return service.tours(page.spexKey());
     }
 
     public record FactDto(Kind kind, String value) {

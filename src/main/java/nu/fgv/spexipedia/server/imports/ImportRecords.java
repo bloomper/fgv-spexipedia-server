@@ -60,10 +60,11 @@ public final class ImportRecords {
     }
 
     /**
-     * A spex page's texts, facts and images. Left-out fields are left as they are.
+     * A spex page's texts, facts, performances, venues and images. Left-out fields are left as they are.
      */
     public record ImportPage(String sourceKey, @Nullable UUID spexId, @Nullable String spexSourceKey,
-                             @Nullable String premiere, @Nullable String introduction,
+                             @Nullable String premiere, @Nullable Integer performances, @Nullable List<String> venues,
+                             @Nullable String introduction,
                              @Nullable String shortDescription, @Nullable String description, @Nullable String synopsis,
                              @Nullable String vestDescription, @Nullable FileRef poster, @Nullable FileRef rebus,
                              @Nullable FileRef rebusSolution, @Nullable List<ImportFact> facts,

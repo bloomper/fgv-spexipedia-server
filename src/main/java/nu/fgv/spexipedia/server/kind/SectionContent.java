@@ -36,6 +36,10 @@ public enum SectionContent {
     VEST,
     BOARD,
     TASKS,
+    /**
+     * The production's tours: where, when and how many performances.
+     */
+    TOURS,
     LINKS,
     /**
      * A video in Spexflix (spec 4.2.1).

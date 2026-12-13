@@ -44,14 +44,17 @@ import nu.fgv.spexipedia.server.util.error.ConflictException;
 import nu.fgv.spexipedia.server.util.error.ResourceNotFoundException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -117,7 +120,8 @@ public class SpexPageService {
                 : new CreditRef(page.getVestWornBySpexare(), page.getVestWornByName());
 
         return new SpexPageDto(page.getSpex().getId(), page.getSpex().getUuid(),
-                page.getPremiere() == null ? null : page.getPremiere().toString(), page.getIntroduction(), page.getShortDescription(),
+                page.getPremiere() == null ? null : page.getPremiere().toString(), page.getPerformances(), page.getIntroduction(),
+                page.getShortDescription(),
                 page.getDescription(),
                 page.getSynopsis(), page.getRebus() == null ? null : page.getRebus().getId(),
                 page.getRebusSolution() == null ? null : page.getRebusSolution().getId(), page.getVestDescription(), wornBy,
@@ -320,6 +324,118 @@ public class SpexPageService {
         return lists.facts(spexKey);
     }
 
+    /**
+     * AUTHOR. Where and how often the production played (spec 4.2): its number of performances, kept by hand (home and
+     * on tour together), its home venues in order and its tours, replacing the earlier ones. A revival's are its own.
+     */
+    @Transactional
+    public SpexPageDto setPerformances(final UUID spexId, final PerformancesInput input) {
+        callerService.current().requireAuthor();
+
+        final Spex spex = baseData.requireSpex(spexId);
+        final SpexPage page = pageOf(spex);
+        final List<ListStore.Tour> tours = new ArrayList<>();
+
+        if (input.tours().size() > MAX_TOURS) {
+            throw new BadRequestException("error.field.invalid", "tours");
+        }
+        for (final TourInput tour : input.tours()) {
+            final String place = Texts.optional(tour.place(), 200, "place");
+            final String from = Texts.partialDate(tour.from());
+            final String to = Texts.partialDate(tour.to());
+
+            if (place == null) {
+                throw new BadRequestException("error.field.invalid", "place");
+            }
+            if (from != null && to != null && endsBefore(to, from)) {
+                throw new BadRequestException("error.field.invalid", "to");
+            }
+            tours.add(new ListStore.Tour(place, from, to, count(tour.performances()), Texts.optional(tour.note(), 1000, "note")));
+        }
+        page.setPerformances(count(input.performances()));
+        lists.setVenues(spex.getId(), venues(input.venues()));
+        lists.setTours(spex.getId(), tours);
+        auditService.record("UPDATE", "SPEX_PAGE", spex.getUuid(), StoredText.of("audit.spexPage.performances", spex.label()));
+        return toDto(page);
+    }
+
+    /**
+     * REVIVAL (Nyuppsättning, when a revival is closed) or EDITOR. A revival's premiere, home venues and number of
+     * performances as Nyuppsättning recorded them; its tours are left as they are.
+     */
+    @Transactional
+    public SpexPageDto setRevivalPerformances(final UUID spexId, final @Nullable String premiere, final List<String> venues,
+                                              final @Nullable Integer performances) {
+        final Caller caller = callerService.current();
+
+        if (!caller.isEditor() && !caller.isRevivalService()) {
+            throw new AccessDeniedException("EDITOR or REVIVAL required");
+        }
+
+        final Spex spex = baseData.requireSpex(spexId);
+
+        if (!spex.isRevival()) {
+            throw new BadRequestException("error.spex.notRevival");
+        }
+
+        final SpexPage page = pageOf(spex);
+
+        page.setPremiere(date(premiere));
+        page.setPerformances(count(performances));
+        lists.setVenues(spex.getId(), venues(venues));
+        events.publishEvent(new IndexEvent(SearchKind.SPEX, spex.getUuid()));
+        auditService.record("UPDATE", "SPEX_PAGE", spex.getUuid(), StoredText.of("audit.spexPage.performances", spex.label()));
+        return toDto(page);
+    }
+
+    public List<String> venues(final long spexKey) {
+        return lists.venues(spexKey);
+    }
+
+    public List<ListStore.Tour> tours(final long spexKey) {
+        return lists.tours(spexKey);
+    }
+
+    private static final int MAX_VENUES = 50;
+    private static final int MAX_TOURS = 100;
+    private static final int MAX_PERFORMANCES = 100_000;
+
+    private static @Nullable Integer count(final @Nullable Integer performances) {
+        if (performances != null && (performances < 0 || performances > MAX_PERFORMANCES)) {
+            throw new BadRequestException("error.field.invalid", "performances");
+        }
+        return performances;
+    }
+
+    /**
+     * The venues cleaned, without blanks and repeats, in order.
+     */
+    private static List<String> venues(final List<String> venues) {
+        final Set<String> cleaned = new LinkedHashSet<>();
+
+        for (final String venue : venues) {
+            final String name = Texts.optional(venue, 200, "venues");
+
+            if (name != null) {
+                cleaned.add(name);
+            }
+        }
+        if (cleaned.size() > MAX_VENUES) {
+            throw new BadRequestException("error.field.invalid", "venues");
+        }
+        return List.copyOf(cleaned);
+    }
+
+    /**
+     * Whether a partial date ends before another, compared as precisely as both are given: 2024 does not end before
+     * 2024-05.
+     */
+    static boolean endsBefore(final String to, final String from) {
+        final int length = Math.min(to.length(), from.length());
+
+        return to.substring(0, length).compareTo(from.substring(0, length)) < 0;
+    }
+
     public List<PlacedImage> images(final long spexKey, final long sectionKey) {
         return lists.pageImages(spexKey, sectionKey);
     }
@@ -447,5 +563,12 @@ public class SpexPageService {
     }
 
     public record FactInput(UUID kindId, @Nullable String value) {
+    }
+
+    public record PerformancesInput(@Nullable Integer performances, List<String> venues, List<TourInput> tours) {
+    }
+
+    public record TourInput(@Nullable String place, @Nullable String from, @Nullable String to,
+                            @Nullable Integer performances, @Nullable String note) {
     }
 }

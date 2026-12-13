@@ -178,6 +178,10 @@ type Mutation {
     spexSetSections(spexId: ID!, sections: [PageSectionInput!]!): Spex!
     "AUTHOR. The facts of the spex (spec 4.2), at most one per fact kind; replaces the earlier ones. Empty values are left out."
     spexPageSetFacts(spexId: ID!, facts: [FactInput!]!): SpexPage!
+    "AUTHOR. Where and how often the production played (spec 4.2): its number of performances, its home venues in order (at most 50) and its tours (at most 100); replaces the earlier ones. A revival's are its own."
+    spexPageSetPerformances(spexId: ID!, input: PerformancesInput!): SpexPage!
+    "REVIVAL (Nyuppsättning, when a revival is closed) or EDITOR. A revival's premiere (yyyy-mm-dd), home venues and number of performances as Nyuppsättning recorded them, replacing those on its page; its tours are left as they are."
+    spexRevivalSetPerformances(spexId: ID!, premiere: String, venues: [String!]!, performances: Int): SpexPage!
     "AUTHOR. Photos from Spexgram for a section, in order: the group photo, the board, or an actor's photos (characterId)."
     spexPageSetPhotos(spexId: ID!, section: PhotoSection!, characterId: ID, itemIds: [ID!]!): SpexPage!
     "AUTHOR. The rebus and its solution, uploaded images, or none."
@@ -354,7 +358,7 @@ type Spex {
     records: [Record!]!
     "The board and the tasks of this production only (an original's own, a revival's own), from Spexregister. Visitors see nicknames only."
     people: SpexPeople!
-    "How much of the page is filled in, by section of the editing page; for AUTHOR, null for others. A revival is measured by what belongs to the production itself (poster, premiere, facts, photos), as it shows its original's content for the rest."
+    "How much of the page is filled in, by section of the editing page; for AUTHOR, null for others. A revival is measured by what belongs to the production itself (poster, premiere, facts, performances, venues, photos), as it shows its original's content for the rest."
     completeness: Completeness
     "Links to the other applications that have something about the spex, for the viewer: Spexgram's public albums for everyone; the rest only for users with access to that application."
     links: [AppLink!]!
@@ -617,6 +621,8 @@ enum SectionContent {
     VEST
     BOARD
     TASKS
+    "The production's tours (SpexPage.tours)."
+    TOURS
     LINKS
     "A video in Spexflix (spec 4.2.1)."
     SPEXFLIX_VIDEO
@@ -867,8 +873,14 @@ type NumberBook {
 
 type SpexPage {
     spex: Spex!
-    "yyyy-mm-dd"
+    "yyyy-mm-dd. The production's own: a revival never shows its original's."
     premiere: String
+    "How many times the production was played, at home and on tour together; kept by hand. The production's own."
+    performances: Int
+    "The venues the production played at home, in order. The production's own."
+    venues: [String!]!
+    "The production's tours, in order. The production's own."
+    tours: [Tour!]!
     "Short, for tiles and previews."
     introduction: String
     "A sentence or two, for lists and the head of the page."
@@ -952,6 +964,8 @@ enum CompletenessSectionName {
     BASE
     TEXTS
     FACTS
+    "The number of performances and the venues; tours are not counted, as not every production tours."
+    PERFORMANCES
     MEDIA
     CHARACTERS
     SCENES
@@ -969,6 +983,10 @@ enum CompletenessItemName {
     VEST_DESCRIPTION
     VEST_WORN_BY
     FACTS
+    "The number of performances."
+    PERFORMANCES
+    "At least one venue."
+    VENUES
     "Images in the image sections."
     IMAGES
     VEST
@@ -990,6 +1008,36 @@ enum CompletenessItemName {
 type Fact {
     kind: Kind!
     value: String!
+}
+
+"A tour of a production (spec 4.2)."
+type Tour {
+    "Where: a town, a venue, or both."
+    place: String!
+    "yyyy, yyyy-mm or yyyy-mm-dd"
+    from: String
+    "yyyy, yyyy-mm or yyyy-mm-dd"
+    to: String
+    performances: Int
+    note: String
+}
+
+input PerformancesInput {
+    "Home and on tour together; 0 to 100000."
+    performances: Int
+    "Blank ones and repeats are left out."
+    venues: [String!]!
+    tours: [TourInput!]!
+}
+
+input TourInput {
+    place: String!
+    "yyyy, yyyy-mm or yyyy-mm-dd"
+    from: String
+    "yyyy, yyyy-mm or yyyy-mm-dd; not before from."
+    to: String
+    performances: Int
+    note: String
 }
 
 input FactInput {
@@ -1579,6 +1627,10 @@ input ImportPageInput {
     spexSourceKey: String
     "yyyy-mm-dd"
     premiere: String
+    "The number of performances, home and on tour together."
+    performances: Int
+    "Replaces the page's home venues when given."
+    venues: [String!]
     introduction: String
     shortDescription: String
     description: String
