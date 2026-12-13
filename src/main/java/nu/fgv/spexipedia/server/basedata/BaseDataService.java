@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -216,7 +217,7 @@ public class BaseDataService {
 
     @Transactional(readOnly = true)
     public List<TaskCategoryDto> taskCategories(final boolean includeRetired) {
-        return taskCategoryRepository.findAllByOrderByNameAsc().stream()
+        return taskCategoryRepository.findAllByOrderByPositionAscNameAsc().stream()
                 .filter(category -> includeRetired || !category.isRetired())
                 .map(BaseDataDtos::toDto)
                 .toList();
@@ -567,7 +568,8 @@ public class BaseDataService {
     }
 
     @Transactional
-    public TaskDto createTask(final String name, final UUID categoryId, final boolean board, final @Nullable Integer position) {
+    public TaskDto createTask(final String name, final UUID categoryId, final boolean board, final @Nullable Integer position,
+                              final @Nullable Boolean showName) {
         callerService.current().requireEditor();
 
         final Task task = new Task();
@@ -577,6 +579,7 @@ public class BaseDataService {
         task.setCategory(requireTaskCategory(categoryId));
         task.setBoard(board);
         task.setPosition(position(position, 0));
+        task.setShowName(showName == null || showName);
         taskRepository.save(task);
         changed(task);
         auditService.record("CREATE", "TASK", task.getUuid(), StoredText.of("audit.task.create", task.getName()));
@@ -585,7 +588,7 @@ public class BaseDataService {
 
     @Transactional
     public TaskDto updateTask(final UUID id, final String name, final UUID categoryId, final boolean board,
-                              final @Nullable Integer position) {
+                              final @Nullable Integer position, final @Nullable Boolean showName) {
         callerService.current().requireEditor();
 
         final Task task = requireTask(id);
@@ -594,9 +597,53 @@ public class BaseDataService {
         task.setCategory(requireTaskCategory(categoryId));
         task.setBoard(board);
         task.setPosition(position(position, task.getPosition()));
+        if (showName != null) {
+            task.setShowName(showName);
+        }
         changed(task);
         auditService.record("UPDATE", "TASK", id, StoredText.of("audit.task.update", task.getName()));
         return BaseDataDtos.toDto(task);
+    }
+
+    /**
+     * Every task category, retired ones included, in the given order: their positions become 1, 2, 3 and so on.
+     */
+    @Transactional
+    public List<TaskCategoryDto> reorderTaskCategories(final List<UUID> ids) {
+        callerService.current().requireEditor();
+
+        final List<TaskCategory> categories = taskCategoryRepository.findAllByOrderByPositionAscNameAsc();
+        final Map<UUID, TaskCategory> byId = categories.stream().collect(Collectors.toMap(TaskCategory::getUuid, Function.identity()));
+
+        if (ids.size() != categories.size() || !byId.keySet().equals(Set.copyOf(ids))) {
+            throw new BadRequestException("error.taskCategory.order");
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            byId.get(ids.get(i)).setPosition(i + 1);
+        }
+        auditService.record("UPDATE", "TASK_CATEGORY", ids.getFirst(), StoredText.of("audit.taskCategory.reorder"));
+        return taskCategories(true);
+    }
+
+    /**
+     * The tasks of a category, retired ones included, in the given order: their positions become 1, 2, 3 and so on.
+     */
+    @Transactional
+    public List<TaskDto> reorderTasks(final UUID categoryId, final List<UUID> ids) {
+        callerService.current().requireEditor();
+
+        final TaskCategory category = requireTaskCategory(categoryId);
+        final List<Task> tasks = taskRepository.findByCategoryOrderByPositionAscNameAsc(category);
+        final Map<UUID, Task> byId = tasks.stream().collect(Collectors.toMap(Task::getUuid, Function.identity()));
+
+        if (ids.size() != tasks.size() || !byId.keySet().equals(Set.copyOf(ids))) {
+            throw new BadRequestException("error.task.order");
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            byId.get(ids.get(i)).setPosition(i + 1);
+        }
+        auditService.record("UPDATE", "TASK_CATEGORY", category.getUuid(), StoredText.of("audit.task.reorder", category.getName()));
+        return tasksOfCategory(category.getId(), true);
     }
 
     /**

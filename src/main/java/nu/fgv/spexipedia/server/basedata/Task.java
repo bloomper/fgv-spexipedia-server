@@ -69,6 +69,12 @@ public class Task extends AbstractAuditable {
     @Column(name = "position", nullable = false)
     private int position;
 
+    /**
+     * Whether a spex page shows its name beside its people; without, they stand alone (Ensemblist under Ensemble).
+     */
+    @Column(name = "show_name", nullable = false)
+    private boolean showName = true;
+
     @Column(name = "retired", nullable = false)
     private boolean retired;
 }

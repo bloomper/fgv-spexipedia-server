@@ -75,7 +75,7 @@ public class TaskMcpTools {
     }
 
     @McpTool(name = "list_task_categories",
-            description = "List task categories by name: whether their tasks have a character and a vocal part (actorPresent) or are instruments (instruments).",
+            description = "List task categories in the order spex pages show them: whether their tasks have a character and a vocal part (actorPresent) or are instruments (instruments).",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, openWorldHint = false))
     public McpToolSupport.ListResult<McpTaskCategory> listTaskCategories(
             @McpToolParam(required = false, description = "Also retired categories, defaults to false") final @Nullable Boolean includeRetired) {
