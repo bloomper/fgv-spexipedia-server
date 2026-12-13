@@ -204,6 +204,30 @@ public final class PackagePlan {
             this.warnings.addAll(content.warnings());
         }
 
+        /**
+         * The number of performances: a whole number, also when written as "12 st"; a warning for anything else.
+         */
+        private @Nullable Integer performances(final @Nullable String text) {
+            if (text == null) {
+                return null;
+            }
+
+            final java.util.regex.Matcher number = java.util.regex.Pattern.compile("(\\d{1,6})(\\s*st\\.?)?").matcher(text.strip());
+
+            if (!number.matches()) {
+                warnings.add(PackageText.of("warning.performances", text));
+                return null;
+            }
+            return Integer.valueOf(number.group(1));
+        }
+
+        /**
+         * The venues, one per line or apart by semicolons (a venue's name may hold a comma).
+         */
+        private static @Nullable List<String> venues(final @Nullable String text) {
+            return text == null ? null : java.util.Arrays.stream(text.split("[\\n;]")).map(String::strip).filter(v -> !v.isEmpty()).toList();
+        }
+
         PackagePlan build() {
             final String year = content.year();
             final String parentText = content.spex().get("parent");
@@ -243,7 +267,8 @@ public final class PackagePlan {
 
             final Map<String, String> fields = content.spex();
             final ImportRecords.ImportPage pageRecord = new ImportRecords.ImportPage(key + ":page", null, key,
-                    fields.get("premiere"), fields.get("introduction"), fields.get("shortDescription"),
+                    fields.get("premiere"), performances(fields.get("performances")), venues(fields.get("venues")),
+                    fields.get("introduction"), fields.get("shortDescription"),
                     fields.get("description"), fields.get("synopsis"), null, page.poster, page.rebus, page.rebusSolution,
                     content.facts().entrySet().stream().map(f -> new ImportRecords.ImportFact(f.getKey(), f.getValue())).toList(),
                     page.images);

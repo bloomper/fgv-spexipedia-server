@@ -34,7 +34,7 @@ import java.util.Map;
  * all spex can show it.
  * <p>
  * A revival shows its original's content where it has none of its own (spec 5.6), so it is measured by what belongs to
- * the production itself: its own poster, premiere, facts and photos.
+ * the production itself: its own poster, premiere, facts, performances, venues and photos.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -45,13 +45,14 @@ public class SpexCompletenessService {
     /**
      * A section of the spex's editing page.
      */
-    public enum Section {BASE, TEXTS, FACTS, MEDIA, CHARACTERS, SCENES, NUMBERS}
+    public enum Section {BASE, TEXTS, FACTS, PERFORMANCES, MEDIA, CHARACTERS, SCENES, NUMBERS}
 
     /**
      * What the page can have.
      */
     public enum Item {
         POSTER, PREMIERE, INTRODUCTION, SHORT_DESCRIPTION, DESCRIPTION, SYNOPSIS, VEST_DESCRIPTION, VEST_WORN_BY, FACTS,
+        PERFORMANCES, VENUES,
         IMAGES, VEST, REBUS, REBUS_SOLUTION, GROUP_PHOTOS, BOARD_PHOTOS, CHARACTERS, CHARACTER_DESCRIPTIONS,
         CHARACTER_IMAGES, SCENES, SCENE_PLACES, NUMBERS, NUMBER_ORIGINALS, NUMBER_CREDITS, NUMBER_CHARACTERS
     }
@@ -123,7 +124,7 @@ public class SpexCompletenessService {
                     c.poster = rs.getBoolean(3);
                     counts.put(rs.getLong(1), c);
                 });
-        each("SELECT spex_id, premiere IS NOT NULL, %s, %s, %s, %s, %s, vest_worn_by_spexare IS NOT NULL OR %s, %s, %s FROM spex_page WHERE spex_id IN (:ids)"
+        each("SELECT spex_id, premiere IS NOT NULL, %s, %s, %s, %s, %s, vest_worn_by_spexare IS NOT NULL OR %s, %s, %s, performances IS NOT NULL FROM spex_page WHERE spex_id IN (:ids)"
                         .formatted(FILLED.formatted("introduction"), FILLED.formatted("short_description"), FILLED.formatted("description"),
                                 FILLED.formatted("synopsis"), FILLED.formatted("vest_description"), FILLED.formatted("vest_worn_by_name"),
                                 IMAGE.formatted("rebus_image_id"), IMAGE.formatted("rebus_solution_id")), spexKeys,
@@ -132,7 +133,7 @@ public class SpexCompletenessService {
 
                     if (c != null) {
                         final Item[] items = {Item.PREMIERE, Item.INTRODUCTION, Item.SHORT_DESCRIPTION, Item.DESCRIPTION, Item.SYNOPSIS,
-                                Item.VEST_DESCRIPTION, Item.VEST_WORN_BY, Item.REBUS, Item.REBUS_SOLUTION};
+                                Item.VEST_DESCRIPTION, Item.VEST_WORN_BY, Item.REBUS, Item.REBUS_SOLUTION, Item.PERFORMANCES};
 
                         for (int i = 0; i < items.length; i++) {
                             c.page.put(items[i], rs.getBoolean(i + 2));
@@ -142,6 +143,8 @@ public class SpexCompletenessService {
         each("SELECT f.spex_id, COUNT(*) FROM spex_fact f JOIN kind k ON k.id = f.kind_id AND k.retired = 0 WHERE f.spex_id IN (:ids) AND %s GROUP BY f.spex_id"
                         .formatted(FILLED.formatted("f.value")), spexKeys,
                 rs -> with(counts, rs.getLong(1), c -> c.facts = rs.getInt(2)));
+        each("SELECT DISTINCT spex_id FROM spex_venue WHERE spex_id IN (:ids)", spexKeys,
+                rs -> with(counts, rs.getLong(1), c -> c.page.put(Item.VENUES, true)));
         // By the sections' content: the image sections together (IMAGES), and the vest
         each("""
                         SELECT p.spex_id, s.content, COUNT(*) FROM spex_page_image p JOIN image i ON i.id = p.image_id AND i.trashed_at IS NULL
@@ -221,6 +224,7 @@ public class SpexCompletenessService {
         if (factKinds > 0) {
             sections.add(section(Section.FACTS, List.of(new ItemDto(Item.FACTS, share(Math.min(c.facts, factKinds), factKinds)))));
         }
+        sections.add(section(Section.PERFORMANCES, List.of(page(c, Item.PERFORMANCES), page(c, Item.VENUES))));
         if (c.revival) {
             sections.add(section(Section.MEDIA, photos));
         } else {

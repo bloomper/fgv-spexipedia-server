@@ -65,7 +65,9 @@ public final class PackageColumns {
             "shortDescription", List.of("Kort beskrivning", "Short description", "Spexbeskrivning - kort"),
             "description", List.of("Beskrivning", "Description", "Spexbeskrivning"),
             "synopsis", List.of("Synopsis", "Synopsis", "Handling"),
-            "premiere", List.of("Premiär", "Premiere"));
+            "premiere", List.of("Premiär", "Premiere"),
+            "performances", List.of("Antal föreställningar", "Number of performances", "Föreställningar", "Performances"),
+            "venues", List.of("Spelplatser", "Venues", "Spelplats", "Venue"));
 
     public static final Map<String, List<String>> CHARACTER_COLUMNS = ordered(
             "name", List.of("Namn", "Name", "Roll", "Karaktär"),

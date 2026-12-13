@@ -459,6 +459,14 @@ public class SpexipediaImport {
                         solution != null ? solution.getUuid() : current.rebusSolutionKey() == null ? null
                                 : images.byIds(List.of(current.rebusSolutionKey())).get(current.rebusSolutionKey()).getUuid());
             }
+            if (record.performances() != null || record.venues() != null) {
+                // The tours are kept by hand, never imported
+                pages.setPerformances(spexId, new SpexPageService.PerformancesInput(
+                        either(record.performances(), current.performances()),
+                        record.venues() != null ? record.venues() : pages.venues(spex.getId()),
+                        pages.tours(spex.getId()).stream().map(tour -> new SpexPageService.TourInput(tour.place(), tour.from(),
+                                tour.to(), tour.performances(), tour.note())).toList()));
+            }
             if (record.facts() != null) {
                 final List<SpexPageService.FactInput> facts = new ArrayList<>();
 

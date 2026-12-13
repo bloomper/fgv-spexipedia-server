@@ -61,6 +61,12 @@ public class SpexPage extends AbstractAuditable {
     @Column(name = "premiere")
     private @Nullable LocalDate premiere;
 
+    /**
+     * How many times the production was played, at home and on tour together; kept by hand.
+     */
+    @Column(name = "performances")
+    private @Nullable Integer performances;
+
     @Column(name = "introduction")
     private @Nullable String introduction;
 

@@ -38,7 +38,7 @@ class SectionIntegrationTest extends AbstractIntegrationTest {
     private static final String SCENOGRAPHY = "01900000-0000-7000-8000-000000000703";
     private static final String LINKS = "01900000-0000-7000-8000-000000000712";
     private static final String RECORD = "01900000-0000-7000-8000-000000000723";
-    private static final String DEFAULT_ORDER = "GROUP CHARACTERS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES LINKS";
+    private static final String DEFAULT_ORDER = "GROUP CHARACTERS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES TOURS LINKS";
     private static final String SECTIONS = "query($id: ID!) { spex(id: $id) { sectionOrder sections(includeHidden: true) { id content title hidden kind { id } } } }";
     private static final String SET = "mutation($id: ID!, $s: [PageSectionInput!]!) { spexSetSections(spexId: $id, sections: $s) { id } }";
 
@@ -70,10 +70,10 @@ class SectionIntegrationTest extends AbstractIntegrationTest {
                 .path("spex.sections[1].title").entity(String.class).isEqualTo("Allt annat")
                 .path("spex.sections[2].hidden").entity(Boolean.class).isEqualTo(true);
         org.assertj.core.api.Assertions.assertThat(order(AUTHOR, spex))
-                .isEqualTo("GROUP LINKS CHARACTERS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES");
+                .isEqualTo("GROUP LINKS CHARACTERS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES TOURS");
         // Visitors do not see hidden sections, even when they ask for them
         org.assertj.core.api.Assertions.assertThat(order(null, spex))
-                .isEqualTo("GROUP LINKS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES");
+                .isEqualTo("GROUP LINKS IMAGES MANUSCRIPT MUSIC RECORDS REBUS VEST BOARD TASKS IMAGES TOURS");
 
         // An empty list goes back to the default order
         graphQl(AUTHOR).document(SET).variable("id", spex).variable("s", List.of()).execute().path("spexSetSections.id").hasValue();
@@ -154,11 +154,11 @@ class SectionIntegrationTest extends AbstractIntegrationTest {
         graphQl(null).document("""
                         query($id: ID!) { spex(id: $id) { sections { content title refId record { catalogueNumber tracks { title audioUrl } } } } }""")
                 .variable("id", spex).execute()
-                .path("spex.sections[11].content").entity(String.class).isEqualTo("LINKS")
-                .path("spex.sections[12].content").entity(String.class).isEqualTo("SPEXIFY_ALBUM")
-                .path("spex.sections[12].title").entity(String.class).isEqualTo("Originalinspelningen")
-                .path("spex.sections[12].record.catalogueNumber").entity(String.class).isEqualTo("CEP 019")
-                .path("spex.sections[12].record.tracks[0].title").entity(String.class).isEqualTo("Ouvertyr")
-                .path("spex.sections[12].record.tracks[0].audioUrl").valueIsNull();
+                .path("spex.sections[12].content").entity(String.class).isEqualTo("LINKS")
+                .path("spex.sections[13].content").entity(String.class).isEqualTo("SPEXIFY_ALBUM")
+                .path("spex.sections[13].title").entity(String.class).isEqualTo("Originalinspelningen")
+                .path("spex.sections[13].record.catalogueNumber").entity(String.class).isEqualTo("CEP 019")
+                .path("spex.sections[13].record.tracks[0].title").entity(String.class).isEqualTo("Ouvertyr")
+                .path("spex.sections[13].record.tracks[0].audioUrl").valueIsNull();
     }
 }

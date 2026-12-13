@@ -260,6 +260,60 @@ public class ListStore {
                 .list();
     }
 
+    // Venues and tours of a production -------------------------------------------------------------------------------
+
+    /**
+     * A tour of a production (spec 4.2): where, from and to (yyyy, yyyy-mm or yyyy-mm-dd), how many performances, a note.
+     */
+    public record Tour(String place, @Nullable String from, @Nullable String to, @Nullable Integer performances,
+                       @Nullable String note) {
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setVenues(final long spexId, final List<String> venues) {
+        jdbc.sql("DELETE FROM spex_venue WHERE spex_id = :s").param("s", spexId).update();
+        for (int i = 0; i < venues.size(); i++) {
+            jdbc.sql("INSERT INTO spex_venue (spex_id, position, name) VALUES (:s, :p, :n)")
+                    .param("s", spexId).param("p", i).param("n", venues.get(i)).update();
+        }
+    }
+
+    /**
+     * The venues a production played at home, in order.
+     */
+    public List<String> venues(final long spexId) {
+        return jdbc.sql("SELECT name FROM spex_venue WHERE spex_id = :s ORDER BY position")
+                .param("s", spexId)
+                .query(String.class)
+                .list();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setTours(final long spexId, final List<Tour> tours) {
+        jdbc.sql("DELETE FROM spex_tour WHERE spex_id = :s").param("s", spexId).update();
+        for (int i = 0; i < tours.size(); i++) {
+            final Tour tour = tours.get(i);
+
+            jdbc.sql("""
+                            INSERT INTO spex_tour (spex_id, position, place, starts_on, ends_on, performances, note)
+                            VALUES (:s, :p, :place, :from, :to, :performances, :note)""")
+                    .param("s", spexId).param("p", i).param("place", tour.place()).param("from", tour.from())
+                    .param("to", tour.to()).param("performances", tour.performances()).param("note", tour.note())
+                    .update();
+        }
+    }
+
+    /**
+     * The tours of a production, in order.
+     */
+    public List<Tour> tours(final long spexId) {
+        return jdbc.sql("SELECT place, starts_on, ends_on, performances, note FROM spex_tour WHERE spex_id = :s ORDER BY position")
+                .param("s", spexId)
+                .query((rs, _) -> new Tour(rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getObject(4) == null ? null : rs.getInt(4), rs.getString(5)))
+                .list();
+    }
+
     // Photos from Spexgram -------------------------------------------------------------------------------------------
 
     @Transactional(propagation = Propagation.MANDATORY)

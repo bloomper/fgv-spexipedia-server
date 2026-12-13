@@ -71,7 +71,7 @@ class PackageIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PACKAGE = """
             query($id: ID!) { spexPackage(id: $id) {
-                state progress message zipReceived spex { id title year }
+                state progress message zipReceived spex { id title year page { performances venues } }
                 preview { unmatched warnings apps { app status records files created failed message items { kind outcome message } } }
                 results { apps { app status created failed message items { kind message warnings } } }
             } }""";
@@ -85,7 +85,8 @@ class PackageIntegrationTest extends AbstractIntegrationTest {
             final Sheet numbers = workbook.getSheet("Nummer");
 
             assertThat(cells(numbers, 0)).contains("Titel", "Typ", "Musik", "Text", "Karaktärer");
-            assertThat(column(workbook.getSheet("Spex"), 0)).contains("Titel", "År", "Spelplats");
+            assertThat(column(workbook.getSheet("Spex"), 0)).contains("Titel", "År", "Antal föreställningar", "Spelplatser",
+                    "Handlingen utspelar sig").doesNotContain("Spelplats");
         }
         assertThatThrownBy(() -> http().get().uri("/api/packages/template.xlsx").header(HttpHeaders.AUTHORIZATION, token(MEMBER))
                 .retrieve().body(byte[].class)).isInstanceOf(HttpClientErrorException.class);
@@ -189,6 +190,8 @@ class PackageIntegrationTest extends AbstractIntegrationTest {
         await(id, "APPLIED");
         graphQl(EDITOR).document(PACKAGE).variable("id", id).execute()
                 .path("spexPackage.spex.title").entity(String.class).isEqualTo("Paketspexet")
+                .path("spexPackage.spex.page.performances").entity(Integer.class).isEqualTo(12)
+                .path("spexPackage.spex.page.venues").entityList(String.class).containsExactly("Kårhuset", "Stenhammarsalen")
                 .path("spexPackage.results.apps[0].status").entity(String.class).isEqualTo("APPLIED")
                 .path("spexPackage.results.apps[?(@.app == 'ARCHIVE')].status").entityList(String.class).containsExactly("UNAVAILABLE")
                 .path("spexPackage.results.apps[?(@.app == 'SPEXIFY')].status").entityList(String.class).containsExactly("APPLIED");
@@ -267,7 +270,8 @@ class PackageIntegrationTest extends AbstractIntegrationTest {
     private static byte[] spreadsheet() throws Exception {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             rows(workbook.createSheet("Spex"), List.of("Fält", "Värde"), List.of("Titel", "Paketspexet"), List.of("År", "2031"),
-                    List.of("Kort beskrivning", "Ett spex i ett paket"), List.of("Spelplats", "Kårhuset"));
+                    List.of("Kort beskrivning", "Ett spex i ett paket"), List.of("Spelplats", "Kårhuset; Stenhammarsalen"),
+                    List.of("Antal föreställningar", "12 st"));
             rows(workbook.createSheet("Karaktärer"), List.of("Namn", "Beskrivning"), List.of("Kungen", "Regerar"));
             rows(workbook.createSheet("Nummer"), List.of("Akt", "Ordning", "Titel", "Typ", "Musik"), List.of("1", "1", "Ouvertyr", "Ouvertyr", ""));
             workbook.write(out);

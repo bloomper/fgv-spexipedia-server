@@ -19,6 +19,9 @@ package nu.fgv.spexipedia.server.page;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
@@ -77,6 +80,57 @@ class PageIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void performancesVenuesAndToursAreTheProductionsOwnAndNyuppsattningSetsARevivals() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String set = """
+                mutation($s: ID!, $i: PerformancesInput!) { spexPageSetPerformances(spexId: $s, input: $i) { performances venues
+                    tours { place from to performances note } } }""";
+
+        graphQl(AUTHOR).document(set).variable("s", spex).variable("i", Map.of("performances", 15,
+                        "venues", List.of(" Kårhuset ", "", "Stenhammarsalen", "Kårhuset"),
+                        "tours", List.of(Map.of("place", "Helsingfors", "from", "1984-05", "to", "1984-05-12", "performances", 3,
+                                "note", "Med Akademiska Spexet"))))
+                .execute()
+                .path("spexPageSetPerformances.performances").entity(Integer.class).isEqualTo(15)
+                .path("spexPageSetPerformances.venues").entityList(String.class).containsExactly("Kårhuset", "Stenhammarsalen")
+                .path("spexPageSetPerformances.tours[0].place").entity(String.class).isEqualTo("Helsingfors")
+                .path("spexPageSetPerformances.tours[0].to").entity(String.class).isEqualTo("1984-05-12");
+        // A tour cannot end before it starts; members do not write pages
+        expectError(graphQl(AUTHOR).document(set).variable("s", spex).variable("i", Map.of("venues", List.of(),
+                "tours", List.of(Map.of("place", "Oslo", "from", "1984-06", "to", "1984-05-30")))).execute(), "BAD_REQUEST");
+        expectError(graphQl(MEMBER).document(set).variable("s", spex).variable("i", Map.of("venues", List.of(), "tours", List.of()))
+                .execute(), "FORBIDDEN");
+
+        // A revival shows its original's facts, but never its performances, venues or tours
+        final String revival = graphQl(EDITOR).document("mutation($p: ID!) { spexRevivalCreate(parentId: $p, year: \"2013\") { id } }")
+                .variable("p", spex).execute().path("spexRevivalCreate.id").entity(String.class).get();
+        final String page = "query($s: ID!) { spex(id: $s) { page { premiere performances venues tours { place } } } }";
+
+        graphQl(AUTHOR).document(page).variable("s", revival).execute()
+                .path("spex.page.performances").valueIsNull()
+                .path("spex.page.venues").entityList(String.class).hasSize(0)
+                .path("spex.page.tours").entityList(Object.class).hasSize(0);
+
+        // Nyuppsättning sets a revival's premiere, venues and number when it is closed; the tours stay
+        final String fromRevival = """
+                mutation($s: ID!) { spexRevivalSetPerformances(spexId: $s, premiere: "2013-04-18", venues: ["Lisebergsteatern"], performances: 4) {
+                    premiere } }""";
+
+        graphQl(AUTHOR).document(set).variable("s", revival).variable("i", Map.of("performances", 1, "venues", List.of("Kårhuset"),
+                "tours", List.of(Map.of("place", "Borås")))).execute().path("spexPageSetPerformances.performances").hasValue();
+        graphQlWithToken(serviceToken("fgv-revival-service")).document(fromRevival).variable("s", revival).execute()
+                .path("spexRevivalSetPerformances.premiere").entity(String.class).isEqualTo("2013-04-18");
+        graphQl(AUTHOR).document(page).variable("s", revival).execute()
+                .path("spex.page.premiere").entity(String.class).isEqualTo("2013-04-18")
+                .path("spex.page.performances").entity(Integer.class).isEqualTo(4)
+                .path("spex.page.venues").entityList(String.class).containsExactly("Lisebergsteatern")
+                .path("spex.page.tours[*].place").entityList(String.class).containsExactly("Borås");
+        // Only for revivals, and not for authors
+        expectError(graphQlWithToken(serviceToken("fgv-revival-service")).document(fromRevival).variable("s", spex).execute(), "BAD_REQUEST");
+        expectError(graphQl(AUTHOR).document(fromRevival).variable("s", revival).execute(), "FORBIDDEN");
+    }
+
+    @Test
     void authorsSeeHowMuchOfAPageIsFilledInAndARevivalIsMeasuredByItsOwn() {
         final String spex = createSpex("1984", "Lasse-Maja", null);
 
@@ -90,12 +144,13 @@ class PageIntegrationTest extends AbstractIntegrationTest {
 
         graphQl(AUTHOR).document(query).variable("s", spex).execute()
                 .path("spex.completeness.sections[*].section").entityList(String.class)
-                .containsExactly("BASE", "TEXTS", "FACTS", "MEDIA", "CHARACTERS", "SCENES", "NUMBERS")
+                .containsExactly("BASE", "TEXTS", "FACTS", "PERFORMANCES", "MEDIA", "CHARACTERS", "SCENES", "NUMBERS")
                 .path("spex.completeness.sections[1].share").entity(Double.class).isEqualTo(1.0 / 7)
-                .path("spex.completeness.sections[4].items[*].filled").entityList(Double.class).containsExactly(1.0, 0.0, 0.0);
+                .path("spex.completeness.sections[5].items[*].filled").entityList(Double.class).containsExactly(1.0, 0.0, 0.0);
         // The revival's page shows the original's introduction, but it has nothing of its own
         graphQl(AUTHOR).document(query).variable("s", revival).execute()
-                .path("spex.completeness.sections[*].section").entityList(String.class).containsExactly("BASE", "TEXTS", "FACTS", "MEDIA")
+                .path("spex.completeness.sections[*].section").entityList(String.class)
+                .containsExactly("BASE", "TEXTS", "FACTS", "PERFORMANCES", "MEDIA")
                 .path("spex.completeness.share").entity(Double.class).isEqualTo(0.0);
         graphQl(MEMBER).document(query).variable("s", spex).execute().path("spex.completeness").valueIsNull();
     }

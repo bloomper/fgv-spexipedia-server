@@ -28,6 +28,7 @@ import nu.fgv.spexipedia.server.content.ContentDtos.SceneDto;
 import nu.fgv.spexipedia.server.content.ContentService;
 import nu.fgv.spexipedia.server.links.LinkDtos.AppLinkDto;
 import nu.fgv.spexipedia.server.links.LinkService;
+import nu.fgv.spexipedia.server.content.ListStore;
 import nu.fgv.spexipedia.server.page.PageGraphqlApi;
 import nu.fgv.spexipedia.server.page.SpexPageDto;
 import nu.fgv.spexipedia.server.page.SpexPageService;
@@ -128,7 +129,8 @@ public class SpexMcpTools {
             final @Nullable SpexPageDto page = pageApi.page(spex);
 
             return new McpSpexDetails(summary.id(), summary.slug(), summary.year(), summary.title(), summary.revival(), parent,
-                    summary.category(), summary.published(), summary.retired(), revivals, page == null ? null : McpPage.of(page),
+                    summary.category(), summary.published(), summary.retired(), revivals,
+                    page == null ? null : McpPage.of(page, pages.venues(spex.key()), pages.tours(spex.key())),
                     characters(spex), content.scenes(spex.key()).stream().map(McpScene::of).toList(),
                     content.numbers(spex.key()).stream().map(McpNumber::of).toList(),
                     links.records(baseDataApi.productions(spex).stream().map(SpexDto::id).toList()).stream().map(McpRecordRef::of).toList(),
@@ -159,7 +161,7 @@ public class SpexMcpTools {
                     either(description, current.description()),
                     either(synopsis, current.synopsis()),
                     either(vestDescription, current.vestDescription()),
-                    current.vestWornBy(), null)));
+                    current.vestWornBy(), null)), pages.venues(spex.key()), pages.tours(spex.key()));
         });
     }
 
@@ -239,15 +241,16 @@ public class SpexMcpTools {
     }
 
     /**
-     * A spex page's texts, in Markdown.
+     * A spex page's texts, in Markdown, and where and how often the production played (its own, also for a revival).
      */
-    public record McpPage(@Nullable String premiere, @Nullable String introduction,
+    public record McpPage(@Nullable String premiere, @Nullable Integer performances, List<String> venues,
+                          List<ListStore.Tour> tours, @Nullable String introduction,
                           @Nullable String description, @Nullable String synopsis, @Nullable String vestDescription,
                           boolean published) {
 
-        static McpPage of(final SpexPageDto page) {
-            return new McpPage(page.premiere(), page.introduction(), page.description(), page.synopsis(),
-                    page.vestDescription(), page.published());
+        static McpPage of(final SpexPageDto page, final List<String> venues, final List<ListStore.Tour> tours) {
+            return new McpPage(page.premiere(), page.performances(), venues, tours, page.introduction(), page.description(),
+                    page.synopsis(), page.vestDescription(), page.published());
         }
     }
 

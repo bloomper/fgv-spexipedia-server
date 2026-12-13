@@ -155,6 +155,7 @@ public final class PackageTemplate {
                 sheet(PackageColumns.SCENES), sheet(PackageColumns.NUMBERS))});
         lines.add(new String[]{"", text("package.template.upload")});
         lines.add(new String[]{"", text("package.template.credits", String.join(", ", creditKinds))});
+        lines.add(new String[]{"", text("package.template.performances")});
         lines.add(new String[]{"", ""});
         lines.add(new String[]{text("package.template.folders"), ""});
         lines.add(new String[]{folder("poster") + "/", text("package.template.folder.poster")});
