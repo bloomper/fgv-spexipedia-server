@@ -77,6 +77,12 @@ public class TaskCategory extends AbstractAuditable {
     @Column(name = "show_title", nullable = false)
     private boolean showTitle = true;
 
+    /**
+     * Where it comes on spex pages; categories with the same position come by name.
+     */
+    @Column(name = "position", nullable = false)
+    private int position;
+
     @Column(name = "retired", nullable = false)
     private boolean retired;
 }

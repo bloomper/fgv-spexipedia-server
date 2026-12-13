@@ -19,11 +19,13 @@ package nu.fgv.spexipedia.server.basedata;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * FGV's spex, revivals, categories and tasks as V1_5 seeds them, and their change feed entries written at start.
+ * FGV's spex, revivals, categories and tasks as V1_5 (and V1_17) seed them, and their change feed entries written at start.
  */
 class SeededBaseDataIntegrationTest extends AbstractIntegrationTest {
 
@@ -46,6 +48,8 @@ class SeededBaseDataIntegrationTest extends AbstractIntegrationTest {
     @Test
     void seedsTheSpexAsCheckedAgainstTheArchiveAndTheWiki() {
         seedBaseData();
+        // The direktion's further tasks and Ensemblist's hidden name, as V1_17 sets them
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V1_17__board_and_ensemblist.sql")).execute(dataSource);
 
         assertThat(revivalYears("Cæsarion", "1950")).isEqualTo("1978,2010");
         assertThat(revivalYears("Cæsarion", "1953")).isEqualTo("2008");
@@ -55,7 +59,10 @@ class SeededBaseDataIntegrationTest extends AbstractIntegrationTest {
         assertThat(revivalYears("Krösus", "1992")).isEqualTo("2024");
         assertThat(jdbcClient.sql("SELECT slug FROM spex WHERE title = 'Gustaf E:son Vasa'").query(String.class).single()).isEqualTo("1955-gustaf-e-son-vasa");
         assertThat(jdbcClient.sql("SELECT name FROM task WHERE board = 1 ORDER BY name").query(String.class).list())
-                .containsExactly("Casseur", "Directeur", "Ordförande", "Sekreterare", "Vice Directeur");
+                .containsExactlyInAnyOrder("Casseur", "Communicateur", "Directeur", "Directeursassistent", "Festdirecteur",
+                        "Konstnärlig ledare", "Ordförande", "PR-chef", "Produktionschef", "Sekreterare", "Vice Directeur");
+        assertThat(jdbcClient.sql("SELECT name FROM task WHERE show_name = 0").query(String.class).list())
+                .containsExactly("Ensemblist");
     }
 
     private String revivalYears(final String title, final String year) {

@@ -57,10 +57,11 @@ public final class BaseDataDtos {
     }
 
     public record TaskCategoryDto(long key, UUID id, String name, boolean actorPresent, boolean instruments,
-                                  PersonOrder personOrder, boolean showTitle, boolean retired) {
+                                  PersonOrder personOrder, boolean showTitle, int position, boolean retired) {
     }
 
-    public record TaskDto(long key, UUID id, String name, long categoryKey, boolean board, int position, boolean retired) {
+    public record TaskDto(long key, UUID id, String name, long categoryKey, boolean board, int position, boolean showName,
+                          boolean retired) {
     }
 
     public static SpexCategoryDto toDto(final SpexCategory category) {
@@ -80,11 +81,12 @@ public final class BaseDataDtos {
 
     public static TaskCategoryDto toDto(final TaskCategory category) {
         return new TaskCategoryDto(category.getId(), category.getUuid(), category.getName(), category.isActorPresent(),
-                category.isInstruments(), category.getPersonOrder(), category.isShowTitle(), category.isRetired());
+                category.isInstruments(), category.getPersonOrder(), category.isShowTitle(), category.getPosition(),
+                category.isRetired());
     }
 
     public static TaskDto toDto(final Task task) {
         return new TaskDto(task.getId(), task.getUuid(), task.getName(), task.getCategory().getId(), task.isBoard(),
-                task.getPosition(), task.isRetired());
+                task.getPosition(), task.isShowName(), task.isRetired());
     }
 }

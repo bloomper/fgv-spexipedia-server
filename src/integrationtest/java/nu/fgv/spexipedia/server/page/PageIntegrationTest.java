@@ -19,6 +19,7 @@ package nu.fgv.spexipedia.server.page;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -257,6 +258,61 @@ class PageIntegrationTest extends AbstractIntegrationTest {
                 .path("taskCategory.tasks[*].name").entityList(String.class).containsExactly("Ljus", "Ljud");
         expectError(graphQl(EDITOR).document("mutation($c: ID!) { taskCreate(input: {name: \"Rök\", categoryId: $c, position: -1}) { id } }")
                 .variable("c", category).execute(), "BAD_REQUEST");
+
+        // The editors' order of the tasks: Ljud first; a list that leaves a task out is refused
+        graphQl(EDITOR).document("mutation($c: ID!, $ids: [ID!]!) { tasksReorder(categoryId: $c, ids: $ids) { name position } }")
+                .variable("c", category).variable("ids", List.of(sound, light)).execute()
+                .path("tasksReorder[*].name").entityList(String.class).containsExactly("Ljud", "Ljus")
+                .path("tasksReorder[*].position").entityList(Integer.class).containsExactly(1, 2);
+        expectError(graphQl(EDITOR).document("mutation($c: ID!, $ids: [ID!]!) { tasksReorder(categoryId: $c, ids: $ids) { name } }")
+                .variable("c", category).variable("ids", List.of(sound)).execute(), "BAD_REQUEST");
+        expectError(graphQl(MEMBER).document("mutation($c: ID!, $ids: [ID!]!) { tasksReorder(categoryId: $c, ids: $ids) { name } }")
+                .variable("c", category).variable("ids", List.of(light, sound)).execute(), "FORBIDDEN");
+
+        // A task's name is shown unless its editors say otherwise; left out, it stays as it is
+        graphQl(EDITOR).document("mutation($t: ID!, $c: ID!) { taskUpdate(id: $t, input: {name: \"Ljud\", categoryId: $c, showName: false}) { showName position } }")
+                .variable("t", sound).variable("c", category).execute()
+                .path("taskUpdate.showName").entity(Boolean.class).isEqualTo(false)
+                .path("taskUpdate.position").entity(Integer.class).isEqualTo(1);
+        graphQl(EDITOR).document("mutation($t: ID!, $c: ID!) { taskUpdate(id: $t, input: {name: \"Ljud\", categoryId: $c}) { showName } }")
+                .variable("t", sound).variable("c", category).execute()
+                .path("taskUpdate.showName").entity(Boolean.class).isEqualTo(false);
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { people { tasks { task { name showName } } } } }").variable("s", spex).execute()
+                .path("spex.people.tasks[*].task.showName").entityList(Boolean.class).containsExactly(false, true);
+    }
+
+    @Test
+    void aPageShowsTaskCategoriesInTheOrderTheirEditorsChose() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String tech = graphQl(EDITOR).document("mutation { taskCategoryCreate(input: {name: \"Teknik\", actorPresent: false}) { id } }")
+                .execute().path("taskCategoryCreate.id").entity(String.class).get();
+        final String stage = graphQl(EDITOR).document("mutation { taskCategoryCreate(input: {name: \"Scen\", actorPresent: false}) { id } }")
+                .execute().path("taskCategoryCreate.id").entity(String.class).get();
+        final String sound = task("Ljud", tech, 0);
+        final String scenist = task("Scenist", stage, 0);
+        final List<String> categories = new ArrayList<>(graphQl(EDITOR).document("{ taskCategories(includeRetired: true) { id } }")
+                .execute().path("taskCategories[*].id").entityList(String.class).get());
+
+        publish(spex);
+        spexregisterAnswers("SpexipediaParticipants", """
+                {"spexipediaParticipants": [
+                  {"spexareId": "00000000-0000-7000-a000-000000000001", "nickname": "Bärtil", "name": "Bertil Ågren", "firstName": "Bertil", "lastName": "Ågren", "spexId": "%1$s", "taskIds": ["%2$s", "%3$s"], "characterIds": []}
+                ]}""".formatted(spex, sound, scenist));
+
+        // Teknik first once ordered so; by name, Scen came first
+        categories.remove(tech);
+        categories.addFirst(tech);
+        graphQl(EDITOR).document("mutation($ids: [ID!]!) { taskCategoriesReorder(ids: $ids) { id position } }").variable("ids", categories).execute()
+                .path("taskCategoriesReorder[0].id").entity(String.class).isEqualTo(tech)
+                .path("taskCategoriesReorder[0].position").entity(Integer.class).isEqualTo(1);
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { people { tasks { task { name } } } } }").variable("s", spex).execute()
+                .path("spex.people.tasks[*].task.name").entityList(String.class).containsExactly("Ljud", "Scenist");
+        graphQl(null).document("{ taskCategories { id } }").execute()
+                .path("taskCategories[0].id").entity(String.class).isEqualTo(tech);
+        expectError(graphQl(EDITOR).document("mutation($ids: [ID!]!) { taskCategoriesReorder(ids: $ids) { id } }")
+                .variable("ids", List.of(tech)).execute(), "BAD_REQUEST");
+        expectError(graphQl(MEMBER).document("mutation($ids: [ID!]!) { taskCategoriesReorder(ids: $ids) { id } }")
+                .variable("ids", categories).execute(), "FORBIDDEN");
     }
 
     private String task(final String name, final String categoryId, final int position) {

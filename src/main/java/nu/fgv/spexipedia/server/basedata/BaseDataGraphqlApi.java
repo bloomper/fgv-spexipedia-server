@@ -194,13 +194,23 @@ public class BaseDataGraphqlApi {
     @MutationMapping
     public TaskDto taskCreate(@Argument final Map<String, Object> input) {
         return service.createTask((String) input.get("name"), Ids.require((String) input.get("categoryId")), Boolean.TRUE.equals(input.get("board")),
-                (Integer) input.get("position"));
+                (Integer) input.get("position"), (Boolean) input.get("showName"));
     }
 
     @MutationMapping
     public TaskDto taskUpdate(@Argument final String id, @Argument final Map<String, Object> input) {
         return service.updateTask(Ids.require(id), (String) input.get("name"), Ids.require((String) input.get("categoryId")),
-                Boolean.TRUE.equals(input.get("board")), (Integer) input.get("position"));
+                Boolean.TRUE.equals(input.get("board")), (Integer) input.get("position"), (Boolean) input.get("showName"));
+    }
+
+    @MutationMapping
+    public List<TaskCategoryDto> taskCategoriesReorder(@Argument final List<String> ids) {
+        return service.reorderTaskCategories(ids.stream().map(Ids::require).toList());
+    }
+
+    @MutationMapping
+    public List<TaskDto> tasksReorder(@Argument final String categoryId, @Argument final List<String> ids) {
+        return service.reorderTasks(Ids.require(categoryId), ids.stream().map(Ids::require).toList());
     }
 
     @MutationMapping
@@ -314,7 +324,8 @@ public class BaseDataGraphqlApi {
 
     /**
      * The people of the production itself (an original's own, or a revival's own), not of its revivals: each task with
-     * its holders, the categories by name and, within a category, in the order its editors chose (PersonOrder).
+     * its holders, the categories in their editors' order (position, then name) and, within a category, in the order its
+     * editors chose (PersonOrder).
      */
     @SchemaMapping(typeName = "Spex")
     public SpexPeopleDto people(final SpexDto spex) {
@@ -346,9 +357,10 @@ public class BaseDataGraphqlApi {
 
         final Map<Long, TaskDto> tasksByKey = tasks.values().stream().collect(Collectors.toMap(TaskDto::key, t -> t, (a, _) -> a));
         final java.text.Collator collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("sv-SE"));
-        // Grouped by category (by name), each category in its own order
+        // Grouped by category (by position, then name), each category in its own order
         final Map<TaskCategoryDto, List<TaskHoldersDto>> byCategory = new java.util.TreeMap<>(
-                Comparator.comparing(TaskCategoryDto::name, collator).thenComparing(TaskCategoryDto::key));
+                Comparator.comparingInt(TaskCategoryDto::position).thenComparing(TaskCategoryDto::name, collator)
+                        .thenComparing(TaskCategoryDto::key));
 
         holders.forEach((taskKey, people) -> {
             final TaskDto task = tasksByKey.get(taskKey);

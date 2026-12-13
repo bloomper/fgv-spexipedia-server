@@ -28,7 +28,7 @@ type Query {
     spexSearch(q: String!, includeRetired: Boolean! = false): [Spex!]!
     "Anyone. The years that have spex, newest first, with how many."
     spexYears: [YearCount!]!
-    "Anyone. Every task category with its tasks; retired ones only with includeRetired."
+    "Anyone. Every task category with its tasks, in the order spex pages show them (position, then name); retired ones only with includeRetired."
     taskCategories(includeRetired: Boolean! = false): [TaskCategory!]!
     "Anyone. A task category by id; also by the id of one merged into it."
     taskCategory(id: ID!): TaskCategory
@@ -127,6 +127,10 @@ type Mutation {
     taskCreate(input: TaskInput!): Task!
     "EDITOR."
     taskUpdate(id: ID!, input: TaskInput!): Task!
+    "EDITOR. Every task category, retired ones included, in the order spex pages show them; their positions become 1, 2, 3 and so on."
+    taskCategoriesReorder(ids: [ID!]!): [TaskCategory!]!
+    "EDITOR. Every task of the category, retired ones included, in the order spex pages show them; their positions become 1, 2, 3 and so on."
+    tasksReorder(categoryId: ID!, ids: [ID!]!): [Task!]!
     "ADMIN. A retired record stays readable but is not offered for new use; retired false brings it back."
     baseDataRetire(kind: BaseDataKind!, id: ID!, retired: Boolean!): Boolean!
     "ADMIN. Moves everything that refers to the record to another of the same kind, tells the consumers to do the same, and keeps the merged id as an alias."
@@ -390,6 +394,8 @@ type TaskCategory {
     personOrder: PersonOrder!
     "Whether spex pages show its name over its people; without, they are still a group of their own."
     showTitle: Boolean!
+    "Where it comes on spex pages; categories with the same position come by name."
+    position: Int!
     retired: Boolean!
     "By position, then name."
     tasks(includeRetired: Boolean! = false): [Task!]!
@@ -428,6 +434,8 @@ type Task {
     board: Boolean!
     "Where it comes in its category on spex pages; tasks with the same position come by name."
     position: Int!
+    "Whether spex pages show its name beside its people; without, they stand alone (Ensemblist under Ensemble)."
+    showName: Boolean!
     retired: Boolean!
 }
 
@@ -437,6 +445,8 @@ input TaskInput {
     board: Boolean = false
     "0 to 9999. Left out: 0 for a new task, unchanged for an existing one."
     position: Int
+    "Left out: true for a new task, unchanged for an existing one."
+    showName: Boolean
 }
 
 type Character {
