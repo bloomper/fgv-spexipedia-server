@@ -225,8 +225,8 @@ public class ContentGraphqlApi {
     }
 
     @QueryMapping
-    public UnresolvedCreditsDto unresolvedCredits(@Argument final int limit) {
-        final List<ListStore.UnresolvedCredit> credits = service.unresolvedCredits(limit);
+    public UnresolvedCreditsDto unresolvedCredits(@Argument final int limit, @Argument final int offset) {
+        final List<ListStore.UnresolvedCredit> credits = service.unresolvedCredits(limit, offset);
         final Map<Long, NumberDto> numbers = service.numbersByKeys(credits.stream().map(ListStore.UnresolvedCredit::numberId).collect(Collectors.toSet()));
         final Map<Long, Kind> kinds = kindService.byKeys(credits.stream().map(ListStore.UnresolvedCredit::kindId).collect(Collectors.toSet()));
 

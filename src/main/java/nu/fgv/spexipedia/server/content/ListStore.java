@@ -104,11 +104,15 @@ public class ListStore {
     }
 
     /**
-     * Unresolved credits (spec 5.3), oldest numbers first: number id, credit kind id, position and the name.
+     * Unresolved credits (spec 5.3), oldest numbers first: number id, credit kind id, position and the name; at most
+     * {@code limit} after skipping {@code offset}.
      */
-    public List<UnresolvedCredit> unresolvedCredits(final int limit) {
-        return jdbc.sql("SELECT number_id, kind_id, position, name FROM number_credit WHERE unresolved = 1 ORDER BY number_id, kind_id, position LIMIT :l")
+    public List<UnresolvedCredit> unresolvedCredits(final int limit, final int offset) {
+        return jdbc.sql("""
+                        SELECT number_id, kind_id, position, name FROM number_credit WHERE unresolved = 1
+                        ORDER BY number_id, kind_id, position LIMIT :l OFFSET :o""")
                 .param("l", limit)
+                .param("o", offset)
                 .query((rs, _) -> new UnresolvedCredit(rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getString(4)))
                 .list();
     }

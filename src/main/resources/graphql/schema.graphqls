@@ -47,8 +47,8 @@ type Query {
     numbersByIds(ids: [ID!]!): [Number!]!
     "Anyone. The kinds admins keep (spec 4.6) of a type, in order; use only for IMAGE kinds, and sectionId (an image section) for those of use SECTION. The order of the SECTION kinds is the pages' default order. Retired ones only with includeRetired."
     kinds(type: KindType!, use: KindUse, sectionId: ID, includeRetired: Boolean! = false): [Kind!]!
-    "EDITOR. Credits that an import brought as names nobody has resolved yet (spec 5.3), oldest numbers first."
-    unresolvedCredits(limit: Int! = 100): UnresolvedCredits!
+    "EDITOR. Credits that an import brought as names nobody has resolved yet (spec 5.3), oldest numbers first: at most limit (500), after skipping offset."
+    unresolvedCredits(limit: Int! = 100, offset: Int! = 0): UnresolvedCredits!
 
     "Anyone. An article by id or slug that the viewer may see: published public ones for visitors; published members' ones, and unpublished ones they have written, for USER; all for AUTHOR."
     article(id: ID!): Article
