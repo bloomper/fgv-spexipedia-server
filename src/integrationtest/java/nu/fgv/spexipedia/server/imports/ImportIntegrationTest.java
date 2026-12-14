@@ -83,6 +83,9 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
         graphQl(EDITOR).document("{ unresolvedCredits { total credits { name kind { nameSv } } } }").execute()
                 .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1)
                 .path("unresolvedCredits.credits[0].name").entity(String.class).isEqualTo("Anna Spexare");
+        graphQl(EDITOR).document("{ unresolvedCredits(offset: 1) { total credits { name } } }").execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1)
+                .path("unresolvedCredits.credits").entityList(Object.class).hasSize(0);
     }
 
     private static final String RESOLVE = "mutation($dryRun: Boolean!) { importResolveCredits(dryRun: $dryRun) { resolved remaining spexregisterUnavailable } }";

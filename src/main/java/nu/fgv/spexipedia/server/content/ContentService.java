@@ -746,12 +746,13 @@ public class ContentService {
     }
 
     /**
-     * EDITOR. Credits that an import brought as names nobody has resolved yet, oldest numbers first.
+     * EDITOR. Credits that an import brought as names nobody has resolved yet, oldest numbers first: at most
+     * {@code limit} (500), after skipping {@code offset}.
      */
     @Transactional(readOnly = true)
-    public List<ListStore.UnresolvedCredit> unresolvedCredits(final int limit) {
+    public List<ListStore.UnresolvedCredit> unresolvedCredits(final int limit, final int offset) {
         callerService.current().requireEditor();
-        return lists.unresolvedCredits(Math.clamp(limit, 1, 500));
+        return lists.unresolvedCredits(Math.clamp(limit, 1, 500), Math.max(offset, 0));
     }
 
     @Transactional(readOnly = true)
@@ -784,7 +785,7 @@ public class ContentService {
     @Transactional(readOnly = true)
     public List<ListStore.UnresolvedCredit> unresolvedCreditsToResolve(final int limit) {
         callerService.current().requireEditor();
-        return lists.unresolvedCredits(Math.clamp(limit, 1, 20_000));
+        return lists.unresolvedCredits(Math.clamp(limit, 1, 20_000), 0);
     }
 
     /**
