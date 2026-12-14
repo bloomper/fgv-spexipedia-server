@@ -225,12 +225,18 @@ public class ContentGraphqlApi {
     }
 
     @QueryMapping
-    public UnresolvedCreditsDto unresolvedCredits(@Argument final int limit, @Argument final int offset) {
-        final List<ListStore.UnresolvedCredit> credits = service.unresolvedCredits(limit, offset);
+    public UnresolvedCreditsDto unresolvedCredits(@Argument final int limit, @Argument final int offset,
+                                                  @Argument final @Nullable String q, @Argument final @Nullable List<String> kindIds,
+                                                  @Argument final @Nullable List<String> categoryIds) {
+        final String text = q == null || q.isBlank() ? null : q.strip();
+        final ListStore.CreditFilter filter = new ListStore.CreditFilter(text == null ? null : text.substring(0, Math.min(text.length(), 100)),
+                kindIds == null ? List.of() : kindIds.stream().map(Ids::require).distinct().toList(),
+                categoryIds == null ? List.of() : categoryIds.stream().map(Ids::require).distinct().toList());
+        final List<ListStore.UnresolvedCredit> credits = service.unresolvedCredits(filter, limit, offset);
         final Map<Long, NumberDto> numbers = service.numbersByKeys(credits.stream().map(ListStore.UnresolvedCredit::numberId).collect(Collectors.toSet()));
         final Map<Long, Kind> kinds = kindService.byKeys(credits.stream().map(ListStore.UnresolvedCredit::kindId).collect(Collectors.toSet()));
 
-        return new UnresolvedCreditsDto(service.countUnresolvedCredits(), credits.stream()
+        return new UnresolvedCreditsDto(service.countUnresolvedCredits(filter), credits.stream()
                 .filter(credit -> numbers.containsKey(credit.numberId()))
                 .map(credit -> new UnresolvedCreditDto(numbers.get(credit.numberId()), kinds.get(credit.kindId()), credit.position(), credit.name()))
                 .toList());

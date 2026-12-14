@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,20 +106,63 @@ public class ListStore {
 
     /**
      * Unresolved credits (spec 5.3), oldest numbers first: number id, credit kind id, position and the name; at most
-     * {@code limit} after skipping {@code offset}.
+     * {@code limit} after skipping {@code offset}, narrowed by the filter.
      */
-    public List<UnresolvedCredit> unresolvedCredits(final int limit, final int offset) {
-        return jdbc.sql("""
-                        SELECT number_id, kind_id, position, name FROM number_credit WHERE unresolved = 1
-                        ORDER BY number_id, kind_id, position LIMIT :l OFFSET :o""")
-                .param("l", limit)
-                .param("o", offset)
+    public List<UnresolvedCredit> unresolvedCredits(final CreditFilter filter, final int limit, final int offset) {
+        final JdbcClient.StatementSpec spec = filtered("""
+                SELECT c.number_id, c.kind_id, c.position, c.name FROM number_credit c""", filter,
+                " ORDER BY c.number_id, c.kind_id, c.position LIMIT :l OFFSET :o");
+
+        return spec.param("l", limit).param("o", offset)
                 .query((rs, _) -> new UnresolvedCredit(rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getString(4)))
                 .list();
     }
 
-    public long countUnresolvedCredits() {
-        return jdbc.sql("SELECT COUNT(*) FROM number_credit WHERE unresolved = 1").query(Long.class).single();
+    public long countUnresolvedCredits(final CreditFilter filter) {
+        return filtered("SELECT COUNT(*) FROM number_credit c", filter, "").query(Long.class).single();
+    }
+
+    /**
+     * The unresolved credits the filter keeps: the text in the name, the number's title or the spex's title (a
+     * revival's is its original's) or its year; the credit kinds and the spex categories (a revival's is its
+     * original's) by id, any when empty.
+     */
+    private JdbcClient.StatementSpec filtered(final String select, final CreditFilter filter, final String tail) {
+        final StringBuilder sql = new StringBuilder(select);
+        final Map<String, Object> params = new HashMap<>();
+
+        if (filter.q() != null || !filter.categoryIds().isEmpty()) {
+            sql.append(" JOIN spex_number n ON n.id = c.number_id JOIN spex s ON s.id = n.spex_id LEFT JOIN spex p ON p.id = s.parent_id");
+        }
+        if (!filter.kindIds().isEmpty()) {
+            sql.append(" JOIN kind k ON k.id = c.kind_id");
+        }
+        if (!filter.categoryIds().isEmpty()) {
+            sql.append(" JOIN spex_category sc ON sc.id = COALESCE(s.category_id, p.category_id)");
+        }
+        sql.append(" WHERE c.unresolved = 1");
+        if (filter.q() != null) {
+            sql.append(" AND (c.name LIKE :q ESCAPE '!' OR n.title LIKE :q ESCAPE '!' OR COALESCE(s.title, p.title) LIKE :q ESCAPE '!' OR s.year = :year)");
+            params.put("q", "%" + filter.q().replaceAll("[!%_]", "!$0") + "%");
+            params.put("year", filter.q());
+        }
+        if (!filter.kindIds().isEmpty()) {
+            sql.append(" AND k.uuid IN (:kinds)");
+            params.put("kinds", filter.kindIds().stream().map(UUID::toString).toList());
+        }
+        if (!filter.categoryIds().isEmpty()) {
+            sql.append(" AND sc.uuid IN (:categories)");
+            params.put("categories", filter.categoryIds().stream().map(UUID::toString).toList());
+        }
+        return jdbc.sql(sql.append(tail).toString()).params(params);
+    }
+
+    /**
+     * What the list of unresolved credits is narrowed to; a null text and empty lists keep everything.
+     */
+    public record CreditFilter(@Nullable String q, List<UUID> kindIds, List<UUID> categoryIds) {
+
+        public static final CreditFilter NONE = new CreditFilter(null, List.of(), List.of());
     }
 
     public record UnresolvedCredit(long numberId, long kindId, int position, String name) {
