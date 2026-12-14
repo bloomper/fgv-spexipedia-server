@@ -750,15 +750,20 @@ public class ContentService {
      * {@code limit} (500), after skipping {@code offset}.
      */
     @Transactional(readOnly = true)
-    public List<ListStore.UnresolvedCredit> unresolvedCredits(final int limit, final int offset) {
+    public List<ListStore.UnresolvedCredit> unresolvedCredits(final ListStore.CreditFilter filter, final int limit, final int offset) {
         callerService.current().requireEditor();
-        return lists.unresolvedCredits(Math.clamp(limit, 1, 500), Math.max(offset, 0));
+        return lists.unresolvedCredits(filter, Math.clamp(limit, 1, 500), Math.max(offset, 0));
     }
 
     @Transactional(readOnly = true)
     public long countUnresolvedCredits() {
+        return countUnresolvedCredits(ListStore.CreditFilter.NONE);
+    }
+
+    @Transactional(readOnly = true)
+    public long countUnresolvedCredits(final ListStore.CreditFilter filter) {
         callerService.current().requireEditor();
-        return lists.countUnresolvedCredits();
+        return lists.countUnresolvedCredits(filter);
     }
 
     /**
@@ -785,7 +790,7 @@ public class ContentService {
     @Transactional(readOnly = true)
     public List<ListStore.UnresolvedCredit> unresolvedCreditsToResolve(final int limit) {
         callerService.current().requireEditor();
-        return lists.unresolvedCredits(Math.clamp(limit, 1, 20_000), 0);
+        return lists.unresolvedCredits(ListStore.CreditFilter.NONE, Math.clamp(limit, 1, 20_000), 0);
     }
 
     /**

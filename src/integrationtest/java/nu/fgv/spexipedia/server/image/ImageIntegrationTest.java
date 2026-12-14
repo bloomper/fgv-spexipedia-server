@@ -29,6 +29,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,5 +108,28 @@ class ImageIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> upload(AUTHOR, script.getBytes(StandardCharsets.UTF_8), "logo.svg"))
                 .isInstanceOfSatisfying(HttpClientErrorException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+    }
+
+    @Test
+    void aPosterReachesTheFeedAsAPageAndAThumbnailAddressAndARevivalTakesItsOriginals() throws Exception {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String revival = graphQl(EDITOR).document("mutation($p: ID!) { spexRevivalCreate(parentId: $p, year: \"1994\") { id } }")
+                .variable("p", spex).execute().path("spexRevivalCreate.id").entity(String.class).get();
+        final Object image = upload(AUTHOR, png(), "affisch.png").get("id");
+
+        graphQl(EDITOR).document("mutation($id: ID!, $image: ID) { spexSetPoster(id: $id, imageId: $image) { id } }")
+                .variable("id", spex).variable("image", image).execute();
+
+        final List<Map<String, Object>> changes = graphQlWithToken(serviceToken("fgv-archive-service"))
+                .document("{ baseDataChanges(first: 100) { changes { id spex { posterUrl posterThumbnailUrl } } } }").execute()
+                .path("baseDataChanges.changes").entityList(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {
+                }).get();
+
+        for (final String id : List.of(spex, revival)) {
+            final Map<?, ?> latest = (Map<?, ?>) changes.stream().filter(change -> id.equals(change.get("id"))).toList().getLast().get("spex");
+
+            assertThat((String) latest.get("posterUrl")).endsWith("/images/" + image + "/page.jpg");
+            assertThat((String) latest.get("posterThumbnailUrl")).endsWith("/images/" + image + "/thumbnail.jpg");
+        }
     }
 }

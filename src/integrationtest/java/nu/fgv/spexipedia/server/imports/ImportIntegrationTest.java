@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -86,6 +87,25 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
         graphQl(EDITOR).document("{ unresolvedCredits(offset: 1) { total credits { name } } }").execute()
                 .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1)
                 .path("unresolvedCredits.credits").entityList(Object.class).hasSize(0);
+
+        // Narrowed as the list's filters do: by text in the name, number or spex, or the year; by kind; by category
+        final String lyricist = graphQl(EDITOR).document("{ unresolvedCredits { credits { kind { id } } } }").execute()
+                .path("unresolvedCredits.credits[0].kind.id").entity(String.class).get();
+        final String filtered = "query($q: String, $kinds: [ID!], $categories: [ID!]) { unresolvedCredits(q: $q, kindIds: $kinds, categoryIds: $categories) { total credits { name } } }";
+
+        for (final String q : List.of("anna", "haralds", "lasse", "1984")) {
+            graphQl(EDITOR).document(filtered).variable("q", q).execute()
+                    .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1);
+        }
+        graphQl(EDITOR).document(filtered).variable("q", "100%").execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(0)
+                .path("unresolvedCredits.credits").entityList(Object.class).hasSize(0);
+        graphQl(EDITOR).document(filtered).variable("kinds", List.of(lyricist)).execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(1);
+        graphQl(EDITOR).document(filtered).variable("kinds", List.of(UUID.randomUUID().toString())).execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(0);
+        graphQl(EDITOR).document(filtered).variable("categories", List.of(UUID.randomUUID().toString())).execute()
+                .path("unresolvedCredits.total").entity(Integer.class).isEqualTo(0);
     }
 
     private static final String RESOLVE = "mutation($dryRun: Boolean!) { importResolveCredits(dryRun: $dryRun) { resolved remaining spexregisterUnavailable } }";

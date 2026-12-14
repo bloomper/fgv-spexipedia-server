@@ -39,7 +39,7 @@ public final class FeedRecords {
     }
 
     public record FeedSpex(UUID id, String year, String title, @Nullable UUID categoryId, @Nullable UUID parentId,
-                           @Nullable String posterUrl, boolean retired) {
+                           @Nullable String posterUrl, @Nullable String posterThumbnailUrl, boolean retired) {
     }
 
     public record FeedTaskCategory(UUID id, String name, boolean actorPresent, boolean instruments, boolean retired) {

@@ -346,7 +346,7 @@ public class BaseDataService {
 
     FeedRecords.FeedSpexCategory feedRecord(final SpexCategory category) {
         return new FeedRecords.FeedSpexCategory(category.getUuid(), category.getName(), category.getFirstYear(),
-                imageUrl(category.getLogo()), category.isRetired());
+                imageUrl(category.getLogo(), ImageSize.PAGE), category.isRetired());
     }
 
     // Spex -------------------------------------------------------------------------------------------------------------
@@ -518,11 +518,12 @@ public class BaseDataService {
 
         return new FeedRecords.FeedSpex(spex.getUuid(), spex.getYear(), spex.effectiveTitle(),
                 category == null ? null : category.getUuid(), spex.getParent() == null ? null : spex.getParent().getUuid(),
-                imageUrl(spex.effectivePoster()), spex.isRetired());
+                imageUrl(spex.effectivePoster(), ImageSize.PAGE), imageUrl(spex.effectivePoster(), ImageSize.THUMBNAIL),
+                spex.isRetired());
     }
 
-    private @Nullable String imageUrl(final @Nullable Image image) {
-        return image == null || image.getTrashedAt() != null ? null : imageService.url(image.getUuid(), ImageSize.PAGE, "jpg");
+    private @Nullable String imageUrl(final @Nullable Image image, final ImageSize size) {
+        return image == null || image.getTrashedAt() != null ? null : imageService.url(image.getUuid(), size, "jpg");
     }
 
     // Task categories and tasks ----------------------------------------------------------------------------------------
