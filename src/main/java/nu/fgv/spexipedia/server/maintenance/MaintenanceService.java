@@ -93,7 +93,8 @@ public class MaintenanceService {
     }
 
     private @Nullable String schedule(final MaintenanceJob job) {
-        final String cron = environment.getProperty(job.cronProperty());
+        final String property = job.cronProperty();
+        final String cron = property == null ? null : environment.getProperty(property);
 
         return cron == null || cron.isBlank() || "-".equals(cron.trim()) ? null : cron.trim();
     }

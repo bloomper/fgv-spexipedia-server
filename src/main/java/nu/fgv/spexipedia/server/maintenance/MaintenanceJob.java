@@ -17,9 +17,11 @@
 
 package nu.fgv.spexipedia.server.maintenance;
 
+import org.jspecify.annotations.Nullable;
+
 /**
- * The scheduled maintenance jobs, which ADMIN can also start by hand. Their schedules are set in the
- * {@code spexipedia.jobs} properties and run in {@code spexipedia.time-zone}.
+ * The maintenance jobs, which ADMIN can also start by hand. Their schedules are set in the {@code spexipedia.jobs}
+ * properties and run in {@code spexipedia.time-zone}; FEED_RESEND has none and runs only when started.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -30,18 +32,19 @@ public enum MaintenanceJob {
     SEARCH_REBUILD("spexipedia.jobs.search-rebuild.cron-expression"),
     SYNC_NOTIFY("spexipedia.jobs.sync-notify.cron-expression"),
     UPLOAD_CLEANUP("spexipedia.jobs.upload-cleanup.cron-expression"),
-    RETENTION("spexipedia.jobs.retention.cron-expression");
+    RETENTION("spexipedia.jobs.retention.cron-expression"),
+    FEED_RESEND(null);
 
-    private final String cronProperty;
+    private final @Nullable String cronProperty;
 
-    MaintenanceJob(final String cronProperty) {
+    MaintenanceJob(final @Nullable String cronProperty) {
         this.cronProperty = cronProperty;
     }
 
     /**
-     * @return the name of the property holding the job's cron expression
+     * @return the name of the property holding the job's cron expression, or null for a job that is never scheduled
      */
-    public String cronProperty() {
+    public @Nullable String cronProperty() {
         return cronProperty;
     }
 }

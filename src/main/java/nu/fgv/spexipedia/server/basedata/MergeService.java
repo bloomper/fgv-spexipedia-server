@@ -234,13 +234,7 @@ public class MergeService {
             case SPEX -> baseData.feedRecord(baseData.requireSpexByKey(key));
             case TASK_CATEGORY -> baseData.feedRecord(baseData.requireTaskCategory(uuidOf("task_category", key)));
             case TASK -> baseData.feedRecord(baseData.requireTask(uuidOf("task", key)));
-            case CHARACTER -> jdbc.sql("""
-                            SELECT c.uuid, s.uuid AS spex, c.name, c.position, c.retired
-                            FROM spex_character c JOIN spex s ON s.id = c.spex_id WHERE c.id = :id""")
-                    .param("id", key)
-                    .query((rs, _) -> new FeedRecords.FeedCharacter(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)),
-                            rs.getString(3), rs.getInt(4), rs.getBoolean(5)))
-                    .single();
+            case CHARACTER -> FeedRecords.characters(jdbc, List.of(key)).getFirst();
             case NUMBER -> FeedRecords.numbers(jdbc, List.of(key)).getFirst();
         };
     }

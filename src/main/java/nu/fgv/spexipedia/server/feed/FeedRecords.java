@@ -56,6 +56,23 @@ public final class FeedRecords {
     }
 
     /**
+     * The characters with the given keys as the feed gives them.
+     */
+    public static List<FeedCharacter> characters(final JdbcClient jdbc, final Collection<Long> keys) {
+        if (keys.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT c.uuid, s.uuid AS spex, c.name, c.position, c.retired
+                        FROM spex_character c JOIN spex s ON s.id = c.spex_id
+                        WHERE c.id IN (:ids) ORDER BY c.id""")
+                .param("ids", keys)
+                .query((rs, _) -> new FeedCharacter(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)),
+                        rs.getString(3), rs.getInt(4), rs.getBoolean(5)))
+                .list();
+    }
+
+    /**
      * The numbers with the given keys as the feed gives them, e.g. after a change made in SQL.
      */
     public static List<FeedNumber> numbers(final JdbcClient jdbc, final Collection<Long> keys) {

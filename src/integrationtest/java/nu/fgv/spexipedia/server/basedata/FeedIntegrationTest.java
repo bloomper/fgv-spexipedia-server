@@ -44,6 +44,9 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private SyncNotifier notifier;
 
+    @Autowired
+    private FeedResendService feedResend;
+
     @Test
     void onlyServiceAccountsWithSyncReadTheFeed() {
         createSpex("1984", "Lasse-Maja", null);
@@ -80,6 +83,27 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         graphQlWithToken(serviceToken("fgv-archive-service")).document(CHANGES).execute()
                 .path("baseDataChanges.changes[0].id").entity(String.class).isEqualTo(orchestra)
                 .path("baseDataChanges.changes[0].taskCategory.instruments").entity(Boolean.class).isEqualTo(true);
+    }
+
+    @Test
+    void aResendWritesEveryRecordAgainAsItIsNow() {
+        final String category = createCategory("Chalmersspexet");
+        final String lasseMaja = createSpex("1984", "Lasse-Maja", category);
+        final String retired = createSpex("1985", "Nobel", category);
+
+        graphQl(ADMIN).document("mutation($id: ID!) { baseDataRetire(kind: SPEX, id: $id, retired: true) }")
+                .variable("id", retired).execute().path("baseDataRetire").entity(Boolean.class).isEqualTo(true);
+
+        final String sync = serviceToken("fgv-archive-service");
+        final String cursor = graphQlWithToken(sync).document(CHANGES).execute()
+                .path("baseDataChanges.cursor").entity(String.class).get();
+
+        assertThat(feedResend.resend()).isEqualTo(3);
+        graphQlWithToken(sync).document(CHANGES).variable("after", cursor).execute()
+                .path("baseDataChanges.changes[*].kind").entityList(String.class).containsExactly("SPEX_CATEGORY", "SPEX", "SPEX")
+                .path("baseDataChanges.changes[*].id").entityList(String.class).containsExactly(category, lasseMaja, retired)
+                .path("baseDataChanges.changes[*].change").entityList(String.class).containsExactly("UPSERT", "UPSERT", "RETIRE")
+                .path("baseDataChanges.changes[1].spex.categoryId").entity(String.class).isEqualTo(category);
     }
 
     @Test
