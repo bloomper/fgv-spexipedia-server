@@ -19,6 +19,7 @@ package nu.fgv.spexipedia.server.maintenance;
 
 import lombok.extern.slf4j.Slf4j;
 import nu.fgv.spexipedia.server.article.ArticleService;
+import nu.fgv.spexipedia.server.basedata.FeedResendService;
 import nu.fgv.spexipedia.server.feed.SyncNotifier;
 import nu.fgv.spexipedia.server.image.ImageService;
 import nu.fgv.spexipedia.server.imports.ImportFileStore;
@@ -54,7 +55,8 @@ public class MaintenanceJobs {
     @Autowired
     public MaintenanceJobs(final ImageService imageService, final LinkService linkService, final SearchService searchService,
                            final SyncNotifier syncNotifier, final ArticleService articleService, final ImportFileStore importFiles,
-                           final nu.fgv.spexipedia.server.spexpackage.PackageService packages) {
+                           final nu.fgv.spexipedia.server.spexpackage.PackageService packages,
+                           final FeedResendService feedResend) {
         this(Map.of(
                 MaintenanceJob.IMAGE_VARIANTS, imageService::makeMissingVariants,
                 MaintenanceJob.LINK_CHECK, linkService::check,
@@ -67,7 +69,8 @@ public class MaintenanceJobs {
                 MaintenanceJob.RETENTION, () -> {
                     articleService.cleanUpEditing();
                     packages.cleanUp();
-                }
+                },
+                MaintenanceJob.FEED_RESEND, feedResend::resend
         ));
     }
 

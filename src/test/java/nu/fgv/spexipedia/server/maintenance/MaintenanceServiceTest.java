@@ -52,6 +52,7 @@ class MaintenanceServiceTest {
                 .contains(
                         tuple(MaintenanceJob.SEARCH_REBUILD, "0 15 3 * * *"),
                         tuple(MaintenanceJob.UPLOAD_CLEANUP, null),
-                        tuple(MaintenanceJob.LINK_CHECK, null));
+                        tuple(MaintenanceJob.LINK_CHECK, null),
+                        tuple(MaintenanceJob.FEED_RESEND, null));
     }
 }
