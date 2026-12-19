@@ -124,7 +124,7 @@ public class SpexPageService {
                 page.getShortDescription(),
                 page.getDescription(),
                 page.getSynopsis(), page.getRebus() == null ? null : page.getRebus().getId(),
-                page.getRebusSolution() == null ? null : page.getRebusSolution().getId(), page.getVestDescription(), wornBy,
+                page.getRebusSolution() == null ? null : page.getRebusSolution().getId(), page.getRebusSolutionText(), page.getVestDescription(), wornBy,
                 page.isPublished(), page.getLastModifiedAt());
     }
 
@@ -466,10 +466,11 @@ public class SpexPageService {
     }
 
     /**
-     * AUTHOR. The rebus and its solution.
+     * AUTHOR. The rebus and its solution: an image, a text, or both.
      */
     @Transactional
-    public SpexPageDto setRebus(final UUID spexId, final @Nullable UUID rebusImageId, final @Nullable UUID solutionImageId) {
+    public SpexPageDto setRebus(final UUID spexId, final @Nullable UUID rebusImageId, final @Nullable UUID solutionImageId,
+                                final @Nullable String solutionText) {
         callerService.current().requireAuthor();
 
         final Spex spex = baseData.requireSpex(spexId);
@@ -477,6 +478,7 @@ public class SpexPageService {
 
         page.setRebus(rebusImageId == null ? null : imageService.requireUsable(rebusImageId));
         page.setRebusSolution(solutionImageId == null ? null : imageService.requireUsable(solutionImageId));
+        page.setRebusSolutionText(Texts.optional(solutionText, 5000, "solutionText"));
         auditService.record("UPDATE", "SPEX_PAGE", spex.getUuid(), StoredText.of("audit.spexPage.rebus", spex.label()));
         return toDto(page);
     }

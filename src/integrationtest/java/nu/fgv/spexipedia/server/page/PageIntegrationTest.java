@@ -81,6 +81,30 @@ class PageIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aRebusMayBeSolvedInWordsAndARevivalShowsItsOriginalsSolutionUntilItHasItsOwn() {
+        final String spex = createSpex("1985", "Olof Skötkonung", null);
+        final String set = "mutation($s: ID!, $t: String) { spexPageSetRebus(spexId: $s, solutionText: $t) { rebusSolution { id } rebusSolutionText } }";
+        final String read = "query($s: ID!) { spex(id: $s) { page { rebusSolutionText } } }";
+
+        graphQl(AUTHOR).document(set).variable("s", spex).variable("t", " Anckarström sköt konungen ").execute()
+                .path("spexPageSetRebus.rebusSolution").valueIsNull()
+                .path("spexPageSetRebus.rebusSolutionText").entity(String.class).isEqualTo("Anckarström sköt konungen");
+        graphQl(AUTHOR).document("query($s: ID!) { spex(id: $s) { completeness { sections { items { item filled } } } } }").variable("s", spex).execute()
+                .path("spex.completeness.sections[*].items[?(@.item == 'REBUS_SOLUTION')].filled").entityList(Double.class).containsExactly(1.0);
+
+        final String revival = graphQl(EDITOR).document("mutation($p: ID!) { spexRevivalCreate(parentId: $p, year: \"2013\") { id } }")
+                .variable("p", spex).execute().path("spexRevivalCreate.id").entity(String.class).get();
+
+        graphQl(AUTHOR).document(read).variable("s", revival).execute()
+                .path("spex.page.rebusSolutionText").entity(String.class).isEqualTo("Anckarström sköt konungen");
+        graphQl(AUTHOR).document(set).variable("s", revival).variable("t", "En egen").execute();
+        graphQl(AUTHOR).document(read).variable("s", revival).execute()
+                .path("spex.page.rebusSolutionText").entity(String.class).isEqualTo("En egen");
+        graphQl(AUTHOR).document(set).variable("s", spex).variable("t", "  ").execute()
+                .path("spexPageSetRebus.rebusSolutionText").valueIsNull();
+    }
+
+    @Test
     void performancesVenuesAndToursAreTheProductionsOwnAndNyuppsattningSetsARevivals() {
         final String spex = createSpex("1984", "Lasse-Maja", null);
         final String set = """

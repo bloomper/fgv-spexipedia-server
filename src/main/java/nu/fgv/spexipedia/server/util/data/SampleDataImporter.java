@@ -387,7 +387,8 @@ public class SampleDataImporter {
                                         "Tillsammans med Akademiska Spexet"),
                                 new SpexPageService.TourInput("Stockholm", spex.year() + "-06", null, 2, null))));
                 pageService.setRebus(spex.id(), image(ImageKind.REBUS, 1000, 700, "Programrebus", "☺ + 🎭 = ?").getUuid(),
-                        image(ImageKind.REBUS, 1000, 700, "Lösning", spex.title()).getUuid());
+                        image(ImageKind.REBUS, 1000, 700, "Lösning", spex.title()).getUuid(),
+                        "Ett leende och en teatermask: " + spex.title() + ".");
             }
             if (index == 0) {
                 // Spexgram's sample photos of its first album, about the earliest spex: public ones and members' ones

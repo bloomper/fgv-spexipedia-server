@@ -188,8 +188,8 @@ type Mutation {
     spexRevivalSetPerformances(spexId: ID!, premiere: String, venues: [String!]!, performances: Int): SpexPage!
     "AUTHOR. Photos from Spexgram for a section, in order: the group photo, the board, or an actor's photos (characterId)."
     spexPageSetPhotos(spexId: ID!, section: PhotoSection!, characterId: ID, itemIds: [ID!]!): SpexPage!
-    "AUTHOR. The rebus and its solution, uploaded images, or none."
-    spexPageSetRebus(spexId: ID!, rebusImageId: ID, solutionImageId: ID): SpexPage!
+    "AUTHOR. The rebus and its solution: uploaded images, a solution in words (plain text), or none."
+    spexPageSetRebus(spexId: ID!, rebusImageId: ID, solutionImageId: ID, solutionText: String): SpexPage!
     "EDITOR."
     spexPageSetPublished(spexId: ID!, published: Boolean!): SpexPage!
     "EDITOR. Publishes the pages of the spex given (at most 1000), or without spexIds every unpublished page of a spex that is not retired, each as spexPageSetPublished does; pages already published are left as they are. Returns how many were published."
@@ -891,9 +891,9 @@ type SpexPage {
     venues: [String!]!
     "The production's tours, in order. The production's own."
     tours: [Tour!]!
-    "Short, for tiles and previews."
+    "The spex' own introduction, as its programme presented it."
     introduction: String
-    "A sentence or two, for lists and the head of the page."
+    "A sentence or two, for tiles, previews and the head of the page."
     shortDescription: String
     "Markdown."
     description: String
@@ -908,6 +908,8 @@ type SpexPage {
     rebus: Image
     "Hidden behind 'Show solution'."
     rebusSolution: Image
+    "The solution in words, as plain text, beside or instead of the image; hidden like it."
+    rebusSolutionText: String
     "Markdown."
     vestDescription: String
     "The vest's description as HTML, safe to show."
@@ -1655,6 +1657,8 @@ input ImportPageInput {
     poster: ImportFileInput
     rebus: ImportFileInput
     rebusSolution: ImportFileInput
+    "The rebus's solution in words."
+    rebusSolutionText: String
     "Replaces the page's facts when given."
     facts: [ImportFactInput!]
     "Replaces the images of the sections and kinds given."

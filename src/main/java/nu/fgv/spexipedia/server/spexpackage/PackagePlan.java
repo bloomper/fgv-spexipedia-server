@@ -270,6 +270,7 @@ public final class PackagePlan {
                     fields.get("premiere"), performances(fields.get("performances")), venues(fields.get("venues")),
                     fields.get("introduction"), fields.get("shortDescription"),
                     fields.get("description"), fields.get("synopsis"), null, page.poster, page.rebus, page.rebusSolution,
+                    fields.get("rebusSolution"),
                     content.facts().entrySet().stream().map(f -> new ImportRecords.ImportFact(f.getKey(), f.getValue())).toList(),
                     page.images);
             final ImportRecords.Batch batch = new ImportRecords.Batch(false, List.of(spexRecord), List.of(pageRecord),
