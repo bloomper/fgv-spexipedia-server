@@ -90,6 +90,12 @@ public class SpexPage extends AbstractAuditable {
     @JoinColumn(name = "rebus_solution_id")
     private @Nullable Image rebusSolution;
 
+    /**
+     * The solution in words, beside or instead of an image.
+     */
+    @Column(name = "rebus_solution_text")
+    private @Nullable String rebusSolutionText;
+
     @Column(name = "vest_description")
     private @Nullable String vestDescription;
 

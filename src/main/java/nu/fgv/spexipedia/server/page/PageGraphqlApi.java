@@ -94,12 +94,16 @@ public class PageGraphqlApi {
         if (parent == null) {
             return own;
         }
+
+        // A rebus of its own comes with its own solution, never the original's
+        final SpexPageDto solved = own.rebusKey() != null || own.rebusSolutionKey() != null || own.rebusSolutionText() != null ? own : parent;
+
         // Premiere, performances, venues and tours are the production's own: never the original's
         return new SpexPageDto(own.spexKey(), own.spexId(), own.premiere(), own.performances(),
                 either(own.introduction(), parent.introduction()), either(own.shortDescription(), parent.shortDescription()),
                 either(own.description(), parent.description()),
                 either(own.synopsis(), parent.synopsis()), either(own.rebusKey(), parent.rebusKey()),
-                either(own.rebusSolutionKey(), parent.rebusSolutionKey()), either(own.vestDescription(), parent.vestDescription()),
+                solved.rebusSolutionKey(), solved.rebusSolutionText(), either(own.vestDescription(), parent.vestDescription()),
                 either(own.vestWornBy(), parent.vestWornBy()), own.published(), own.lastModifiedAt());
     }
 
@@ -185,8 +189,9 @@ public class PageGraphqlApi {
 
     @MutationMapping
     public SpexPageDto spexPageSetRebus(@Argument final String spexId, @Argument final @Nullable String rebusImageId,
-                                        @Argument final @Nullable String solutionImageId) {
-        return service.setRebus(Ids.require(spexId), Ids.optional(rebusImageId), Ids.optional(solutionImageId));
+                                        @Argument final @Nullable String solutionImageId,
+                                        @Argument final @Nullable String solutionText) {
+        return service.setRebus(Ids.require(spexId), Ids.optional(rebusImageId), Ids.optional(solutionImageId), solutionText);
     }
 
     @MutationMapping

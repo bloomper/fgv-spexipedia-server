@@ -124,10 +124,11 @@ public class SpexCompletenessService {
                     c.poster = rs.getBoolean(3);
                     counts.put(rs.getLong(1), c);
                 });
-        each("SELECT spex_id, premiere IS NOT NULL, %s, %s, %s, %s, %s, vest_worn_by_spexare IS NOT NULL OR %s, %s, %s, performances IS NOT NULL FROM spex_page WHERE spex_id IN (:ids)"
+        each("SELECT spex_id, premiere IS NOT NULL, %s, %s, %s, %s, %s, vest_worn_by_spexare IS NOT NULL OR %s, %s, %s OR %s, performances IS NOT NULL FROM spex_page WHERE spex_id IN (:ids)"
                         .formatted(FILLED.formatted("introduction"), FILLED.formatted("short_description"), FILLED.formatted("description"),
                                 FILLED.formatted("synopsis"), FILLED.formatted("vest_description"), FILLED.formatted("vest_worn_by_name"),
-                                IMAGE.formatted("rebus_image_id"), IMAGE.formatted("rebus_solution_id")), spexKeys,
+                                IMAGE.formatted("rebus_image_id"), IMAGE.formatted("rebus_solution_id"),
+                                FILLED.formatted("rebus_solution_text")), spexKeys,
                 rs -> {
                     final Counts c = counts.get(rs.getLong(1));
 

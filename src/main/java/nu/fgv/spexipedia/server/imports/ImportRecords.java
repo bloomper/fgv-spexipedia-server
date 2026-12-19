@@ -67,7 +67,8 @@ public final class ImportRecords {
                              @Nullable String introduction,
                              @Nullable String shortDescription, @Nullable String description, @Nullable String synopsis,
                              @Nullable String vestDescription, @Nullable FileRef poster, @Nullable FileRef rebus,
-                             @Nullable FileRef rebusSolution, @Nullable List<ImportFact> facts,
+                             @Nullable FileRef rebusSolution, @Nullable String rebusSolutionText,
+                             @Nullable List<ImportFact> facts,
                              @Nullable List<ImportPageImage> images) {
     }
 

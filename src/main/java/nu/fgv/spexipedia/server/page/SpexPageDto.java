@@ -31,10 +31,11 @@ import java.util.UUID;
 public record SpexPageDto(long spexKey, UUID spexId, @Nullable String premiere, @Nullable Integer performances,
                           @Nullable String introduction, @Nullable String shortDescription,
                           @Nullable String description, @Nullable String synopsis,
-                          @Nullable Long rebusKey, @Nullable Long rebusSolutionKey, @Nullable String vestDescription,
+                          @Nullable Long rebusKey, @Nullable Long rebusSolutionKey, @Nullable String rebusSolutionText,
+                          @Nullable String vestDescription,
                           @Nullable CreditRef vestWornBy, boolean published, @Nullable Instant lastModifiedAt) {
 
     public static SpexPageDto empty(final long spexKey, final UUID spexId) {
-        return new SpexPageDto(spexKey, spexId, null, null, null, null, null, null, null, null, null, null, false, null);
+        return new SpexPageDto(spexKey, spexId, null, null, null, null, null, null, null, null, null, null, null, false, null);
     }
 }

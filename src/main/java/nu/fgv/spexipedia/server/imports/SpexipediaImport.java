@@ -454,10 +454,11 @@ public class SpexipediaImport {
             final Image rebus = image(record.rebus(), ImageKind.REBUS, batch);
             final Image solution = image(record.rebusSolution(), ImageKind.REBUS, batch);
 
-            if (rebus != null || solution != null) {
+            if (rebus != null || solution != null || record.rebusSolutionText() != null) {
                 pages.setRebus(spexId, rebus != null ? rebus.getUuid() : current.rebusKey() == null ? null : images.byIds(List.of(current.rebusKey())).get(current.rebusKey()).getUuid(),
                         solution != null ? solution.getUuid() : current.rebusSolutionKey() == null ? null
-                                : images.byIds(List.of(current.rebusSolutionKey())).get(current.rebusSolutionKey()).getUuid());
+                                : images.byIds(List.of(current.rebusSolutionKey())).get(current.rebusSolutionKey()).getUuid(),
+                        either(record.rebusSolutionText(), current.rebusSolutionText()));
             }
             if (record.performances() != null || record.venues() != null) {
                 // The tours are kept by hand, never imported
