@@ -6,11 +6,11 @@ buildscript {
 
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.2.0'
+    id 'org.springframework.boot' version '4.2.1'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'org.asciidoctor.jvm.convert' version '4.0.5'
     id 'jacoco'
-    id 'com.google.cloud.tools.jib' version '3.5.5'
+    id 'com.google.cloud.tools.jib' version '3.5.6'
 }
 
 group = 'nu.fgv.spexipedia'
@@ -91,7 +91,7 @@ dependencies {
     implementation 'com.vladsch.flexmark:flexmark:0.64.8'
     implementation 'com.vladsch.flexmark:flexmark-ext-tables:0.64.8'
     implementation 'com.vladsch.flexmark:flexmark-ext-autolink:0.64.8'
-    implementation 'org.apache.poi:poi-ooxml:6.0.0'
+    implementation 'org.apache.poi:poi-ooxml:6.0.1'
     // Rasterizes uploaded SVG for the variants, in the JVM: no scripts, no external resources (ImageMagick never reads SVG)
     implementation 'com.github.weisj:jsvg:2.2.0'
 
@@ -104,7 +104,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.restdocs:spring-restdocs-mockmvc'
-    testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
+    testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
     testImplementation 'org.awaitility:awaitility'
 
     integrationTestImplementation 'org.springframework.boot:spring-boot-starter-test'
