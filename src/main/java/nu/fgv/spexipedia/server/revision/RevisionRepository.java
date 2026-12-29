@@ -16,7 +16,9 @@
 
 package nu.fgv.spexipedia.server.revision;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -33,6 +35,13 @@ import java.util.UUID;
 public interface RevisionRepository extends JpaRepository<Revision, Long> {
 
     Optional<Revision> findByUuid(UUID uuid);
+
+    /**
+     * The revision, held until the transaction ends: hiding a text and restoring it wait for each other.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Revision r WHERE r.uuid = :uuid")
+    Optional<Revision> findAndLockByUuid(UUID uuid);
 
     List<Revision> findByTargetAndTargetIdOrderByIdDesc(RevisionTarget target, UUID targetId);
 

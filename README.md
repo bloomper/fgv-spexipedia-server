@@ -28,6 +28,21 @@ The other applications read base data without a token and follow the change feed
 after each change the API calls the consumers' `POST /api/sync/notify` with `fgv-spexipedia-service`'s token. Admins
 keep the list of consumers.
 
+## Hidden texts that still show
+
+An author hides a revision's text once the page no longer shows it. Before January 2027 the latest revision could be
+hidden too, while its text stayed on the page. This lists such texts; an article's author also sees a notice at
+`/articles/<target_id>/history`. Edit the text, or show the revision again.
+
+```sql
+SELECT r.target, r.target_id, r.field, r.title, r.created_at
+FROM revision r
+WHERE r.hidden = 1
+  AND CAST(r.body AS BINARY) = (SELECT CAST(n.body AS BINARY) FROM revision n
+      WHERE n.target = r.target AND n.target_id = r.target_id AND n.field <=> r.field
+      ORDER BY n.id DESC LIMIT 1);
+```
+
 ## Learning more
 
 The reference documentation is served at `/docs`. Its source is in `src/main/asciidoc`; `getting-started.adoc`

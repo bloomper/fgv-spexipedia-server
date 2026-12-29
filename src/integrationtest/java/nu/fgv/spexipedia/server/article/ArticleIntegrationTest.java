@@ -18,10 +18,20 @@ package nu.fgv.spexipedia.server.article;
 
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -29,6 +39,9 @@ import static org.awaitility.Awaitility.await;
  * unpublished ones with their writers and authors.
  */
 class ArticleIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private String create(final String user, final String title, final String visibility) {
         return graphQl(user).document("mutation($t: String!, $v: Visibility!) { articleCreate(input: {title: $t, body: \"Text <script>x</script>\", visibility: $v}) { id published } }")
@@ -99,20 +112,104 @@ class ArticleIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aHiddenRevisionsTextIsShownOnlyToAuthors() {
         final String article = create(MEMBER, "Kulissen", "PUBLIC");
-        final String revision = graphQl(MEMBER).document("query($id: ID!) { article(id: $id) { revision { id } } }").variable("id", article).execute()
-                .path("article.revision.id").entity(String.class).get();
+        final String revision = latestRevision(article);
+
+        write(article, "Kulissen", "Ny text");
 
         expectError(graphQl(MEMBER).document("mutation($id: ID!) { revisionSetHidden(id: $id, hidden: true) { hidden } }")
                 .variable("id", revision).execute(), "FORBIDDEN");
         graphQl(AUTHOR).document("mutation($id: ID!) { revisionSetHidden(id: $id, hidden: true) { hidden } }")
                 .variable("id", revision).execute().path("revisionSetHidden.hidden").entity(Boolean.class).isEqualTo(true);
         graphQl(MEMBER).document("query($id: ID!) { article(id: $id) { history { hidden body authorName } } }").variable("id", article).execute()
-                .path("article.history[0].hidden").entity(Boolean.class).isEqualTo(true)
-                .path("article.history[0].body").valueIsNull()
-                .path("article.history[0].authorName").valueIsNull();
+                .path("article.history[0].body").entity(String.class).isEqualTo("Ny text")
+                .path("article.history[1].hidden").entity(Boolean.class).isEqualTo(true)
+                .path("article.history[1].body").valueIsNull()
+                .path("article.history[1].authorName").valueIsNull();
+        graphQl(MEMBER).document("query($id: ID!) { revision(id: $id) { hidden body } }").variable("id", revision).execute()
+                .path("revision.hidden").entity(Boolean.class).isEqualTo(true)
+                .path("revision.body").valueIsNull();
         graphQl(AUTHOR).document("query($id: ID!) { article(id: $id) { history { body authorName } } }").variable("id", article).execute()
-                .path("article.history[0].body").entity(String.class).isEqualTo("Text <script>x</script>")
-                .path("article.history[0].authorName").entity(String.class).isEqualTo("Lisa Test");
+                .path("article.history[1].body").entity(String.class).isEqualTo("Text <script>x</script>")
+                .path("article.history[1].authorName").entity(String.class).isEqualTo("Lisa Test");
+    }
+
+    private static final String HIDE = "mutation($id: ID!, $h: Boolean!) { revisionSetHidden(id: $id, hidden: $h) { hidden } }";
+    private static final String RESTORE = "mutation($id: ID!, $r: ID!) { articleRestore(id: $id, revisionId: $r) { body } }";
+
+    private String latestRevision(final String article) {
+        return graphQl(AUTHOR).document("query($id: ID!) { article(id: $id) { revision { id } } }").variable("id", article).execute()
+                .path("article.revision.id").entity(String.class).get();
+    }
+
+    private void write(final String article, final String title, final String body) {
+        graphQl(AUTHOR).document("mutation($id: ID!, $t: String!, $b: String!) { articleUpdate(id: $id, input: {title: $t, body: $b}) { id } }")
+                .variable("id", article).variable("t", title).variable("b", body).execute().path("articleUpdate.id").hasValue();
+    }
+
+    @Test
+    void aTextTheArticleStillShowsIsNotHidden() {
+        final String article = create(MEMBER, "Souffleurluckan", "PUBLIC");
+        final String created = latestRevision(article);
+
+        expectError(graphQl(AUTHOR).document(HIDE).variable("id", created).variable("h", true).execute(), "BAD_REQUEST");
+        // A new title only: the earlier revision has the text the article shows
+        write(article, "Sufflörluckan", "Text <script>x</script>");
+        expectError(graphQl(AUTHOR).document(HIDE).variable("id", created).variable("h", true).execute(), "BAD_REQUEST");
+
+        write(article, "Sufflörluckan", "Med bergsprängaren");
+
+        final String named = latestRevision(article);
+
+        write(article, "Sufflörluckan", "Utan namn");
+        graphQl(AUTHOR).document(HIDE).variable("id", named).variable("h", true).execute().path("revisionSetHidden.hidden").entity(Boolean.class).isEqualTo(true);
+        graphQl(AUTHOR).document("mutation($id: ID!) { articleSetPublished(id: $id, published: true) { published } }")
+                .variable("id", article).execute().path("articleSetPublished.published").hasValue();
+        graphQl(null).document("query($id: ID!) { article(id: $id) { body } }").variable("id", article).execute()
+                .path("article.body").entity(String.class).isEqualTo("Utan namn");
+
+        // Not found by search, by anyone, once the index has caught up
+        for (final String user : new String[]{null, MEMBER, AUTHOR}) {
+            await().untilAsserted(() -> {
+                graphQl(user).document("{ search(q: \"sufflörluckan\") { title } }").execute().path("search").entityList(Object.class).hasSize(1);
+                graphQl(user).document("{ search(q: \"bergsprängaren\") { title } }").execute().path("search").entityList(Object.class).hasSize(0);
+            });
+        }
+
+        // Restoring it would show the text again: an author shows the revision first
+        for (final String user : List.of(MEMBER, AUTHOR)) {
+            expectError(graphQl(user).document(RESTORE).variable("id", article).variable("r", named).execute(), "BAD_REQUEST");
+        }
+        graphQl(AUTHOR).document(HIDE).variable("id", named).variable("h", false).execute().path("revisionSetHidden.hidden").entity(Boolean.class).isEqualTo(false);
+        graphQl(MEMBER).document(RESTORE).variable("id", article).variable("r", named).execute().path("articleRestore.body").entity(String.class).isEqualTo("Med bergsprängaren");
+        expectError(graphQl(AUTHOR).document(HIDE).variable("id", named).variable("h", true).execute(), "BAD_REQUEST");
+    }
+
+    @Test
+    void hidingWaitsForARestoreOfTheSameRevisionAndIsThenRefused() throws Exception {
+        final String article = create(MEMBER, "Ridån", "PUBLIC");
+        final String created = latestRevision(article);
+
+        write(article, "Ridån", "Ny text");
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            final Future<GraphQlTester.Response> hide = new TransactionTemplate(transactionManager).execute(_ -> {
+                // What a restore does: it holds the revision, and saves its text as the latest
+                jdbcClient.sql("SELECT id FROM revision WHERE uuid = :id FOR UPDATE").param("id", created).query(Long.class).single();
+                jdbcClient.sql("""
+                                INSERT INTO revision (uuid, target, target_id, title, body, author, created_at)
+                                SELECT UUID(), target, target_id, title, body, author, NOW(6) FROM revision WHERE uuid = :id""")
+                        .param("id", created).update();
+
+                final Future<GraphQlTester.Response> waiting = executor.submit(
+                        () -> graphQl(AUTHOR).document(HIDE).variable("id", created).variable("h", true).execute());
+
+                assertThatThrownBy(() -> waiting.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return waiting;
+            });
+
+            expectError(hide.get(30, TimeUnit.SECONDS), "BAD_REQUEST");
+        }
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM revision WHERE hidden = 1").query(Integer.class).single()).isZero();
     }
 
     @Test

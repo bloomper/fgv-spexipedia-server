@@ -584,22 +584,14 @@ public class ArticleService {
     }
 
     /**
-     * Restores an earlier revision's text as a new revision.
+     * Restores an earlier revision's text as a new revision; not a hidden one's.
      */
     @Transactional
     public ArticleDto restore(final UUID id, final UUID revisionId) {
-        final Caller caller = callerService.current();
-
-        caller.requireUser();
+        callerService.current().requireUser();
 
         final Article article = requireVisible(id);
-        final Revision revision = revisionService.find(revisionId)
-                .filter(r -> r.getTarget() == RevisionTarget.ARTICLE && r.getTargetId().equals(article.getUuid()))
-                .orElseThrow(() -> new ResourceNotFoundException(Revision.class, revisionId));
-
-        if (revision.isHidden() && !caller.isAuthor()) {
-            throw new BadRequestException("error.revision.hidden");
-        }
+        final Revision revision = revisionService.requireToRestore(RevisionTarget.ARTICLE, article.getUuid(), revisionId);
         final String titleBefore = article.getTitle();
 
         article.setTitle(revision.getTitle());

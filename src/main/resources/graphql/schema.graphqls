@@ -199,7 +199,7 @@ type Mutation {
     articleUpdate(id: ID!, input: ArticleInput!, baseRevisionId: ID): Article!
     "USER. The caller is editing the article, for a few minutes; others see who."
     articleEditing(id: ID!): Article!
-    "USER. Restores an earlier revision as a new one."
+    "USER. Restores an earlier revision as a new one. Refused with BAD_REQUEST while the revision is hidden, for AUTHOR too: show it again first."
     articleRestore(id: ID!, revisionId: ID!): Article!
     "AUTHOR."
     articleSetPublished(id: ID!, published: Boolean!): Article!
@@ -213,7 +213,7 @@ type Mutation {
     articleReorderChildren(parentId: ID, ids: [ID!]!): [Article!]!
     "AUTHOR."
     articleRestoreFromTrash(id: ID!): Article!
-    "AUTHOR. Hides or shows a revision's text; the revision is kept."
+    "AUTHOR. Hides or shows a revision's text; the revision is kept. Hiding a text the article or page still shows (the latest revision's) is refused with BAD_REQUEST: edit the text first, then hide the old revision."
     revisionSetHidden(id: ID!, hidden: Boolean!): Revision!
     "USER."
     articleCategoryCreate(input: ArticleCategoryInput!): ArticleCategory!
@@ -1233,7 +1233,7 @@ type Article {
     id: ID!
     slug: String!
     title: String!
-    "Markdown; null when the viewer may not see the latest revision's text."
+    "Markdown: the text of the latest revision, which is never hidden."
     body: String
     "The body as HTML, with [[links]] resolved."
     html: String

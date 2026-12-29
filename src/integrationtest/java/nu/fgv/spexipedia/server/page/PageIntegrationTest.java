@@ -80,6 +80,27 @@ class PageIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aTextThePageStillShowsIsNotHiddenEachTextForItself() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String write = "mutation($s: ID!, $i: String, $t: String) { spexPageUpdate(spexId: $s, input: {introduction: $i, synopsis: $t}) { revisionIds { introduction synopsis } } }";
+        final String hide = "mutation($id: ID!) { revisionSetHidden(id: $id, hidden: true) { hidden } }";
+        final var first = graphQl(AUTHOR).document(write).variable("s", spex).variable("i", "Om spexet").variable("t", "Med ett namn").execute();
+        final String introduction = first.path("spexPageUpdate.revisionIds.introduction").entity(String.class).get();
+        final String synopsis = first.path("spexPageUpdate.revisionIds.synopsis").entity(String.class).get();
+
+        expectError(graphQl(AUTHOR).document(hide).variable("id", synopsis).execute(), "BAD_REQUEST");
+        // Only the synopsis changes: the introduction is still on the page
+        graphQl(AUTHOR).document(write).variable("s", spex).variable("i", "Om spexet").variable("t", "Utan namn").execute()
+                .path("spexPageUpdate.revisionIds.synopsis").hasValue();
+        graphQl(AUTHOR).document(hide).variable("id", synopsis).execute().path("revisionSetHidden.hidden").entity(Boolean.class).isEqualTo(true);
+        expectError(graphQl(AUTHOR).document(hide).variable("id", introduction).execute(), "BAD_REQUEST");
+        publish(spex);
+        graphQl(MEMBER).document("query($s: ID!) { spex(id: $s) { page { synopsis history { body } } } }").variable("s", spex).execute()
+                .path("spex.page.synopsis").entity(String.class).isEqualTo("Utan namn")
+                .path("spex.page.history[*].body").entityList(String.class).doesNotContain("Med ett namn");
+    }
+
+    @Test
     void aRevivalShowsItsParentsPageWithItsChanges() {
         final String spex = createSpex("1984", "Lasse-Maja", null);
         final String cut = createCharacter(spex, "Narren");

@@ -21,6 +21,7 @@ import nu.fgv.spexipedia.server.util.StoredText;
 import nu.fgv.spexipedia.server.user.Caller;
 import nu.fgv.spexipedia.server.user.CallerService;
 import nu.fgv.spexipedia.server.util.Uuids;
+import nu.fgv.spexipedia.server.util.error.BadRequestException;
 import nu.fgv.spexipedia.server.util.error.ResourceNotFoundException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -130,7 +131,27 @@ public class RevisionService {
     }
 
     /**
-     * AUTHOR. Hides or shows a revision's text.
+     * USER. The revision to restore, held until the transaction ends so that it is not hidden meanwhile. A hidden one is
+     * refused, for authors too: the page would show the text that was hidden. An author shows it again first.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Revision requireToRestore(final RevisionTarget target, final UUID targetId, final UUID id) {
+        callerService.current().requireUser();
+
+        final Revision revision = repository.findAndLockByUuid(id)
+                .filter(r -> r.getTarget() == target && r.getTargetId().equals(targetId))
+                .orElseThrow(() -> new ResourceNotFoundException(Revision.class, id));
+
+        if (revision.isHidden()) {
+            throw new BadRequestException("error.revision.hidden");
+        }
+        return revision;
+    }
+
+    /**
+     * AUTHOR. Hides or shows a revision's text. A text the page still shows is not hidden, whether it is the latest
+     * revision's or an earlier one's with the same text: it is edited first. A revision never becomes the latest again,
+     * so none is both hidden and the latest.
      */
     @Transactional
     public RevisionDto setHidden(final UUID id, final boolean hidden) {
@@ -138,8 +159,13 @@ public class RevisionService {
 
         caller.requireAuthor();
 
-        final Revision revision = repository.findByUuid(id).orElseThrow(() -> new ResourceNotFoundException(Revision.class, id));
+        final Revision revision = repository.findAndLockByUuid(id).orElseThrow(() -> new ResourceNotFoundException(Revision.class, id));
 
+        // Read after the lock, so a restored revision that this one waited for counts
+        if (hidden && latest(revision.getTarget(), revision.getTargetId(), revision.getField())
+                .filter(latest -> latest.getBody().equals(revision.getBody())).isPresent()) {
+            throw new BadRequestException("error.revision.shown");
+        }
         revision.setHidden(hidden);
         revision.setHiddenBy(hidden ? caller.subject() : null);
         auditService.record(hidden ? "HIDE" : "SHOW", "REVISION", id,
