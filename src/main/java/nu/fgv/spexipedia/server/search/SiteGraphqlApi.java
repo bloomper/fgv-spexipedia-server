@@ -16,7 +16,6 @@
 
 package nu.fgv.spexipedia.server.search;
 
-import nu.fgv.spexipedia.server.article.ArticleGraphqlApi;
 import nu.fgv.spexipedia.server.basedata.BaseDataDtos.SpexDto;
 import nu.fgv.spexipedia.server.basedata.BaseDataService;
 import nu.fgv.spexipedia.server.page.SpexPageDto;
@@ -24,7 +23,6 @@ import nu.fgv.spexipedia.server.page.SpexPageService;
 import nu.fgv.spexipedia.server.people.PeopleService;
 import nu.fgv.spexipedia.server.people.PersonDto;
 import nu.fgv.spexipedia.server.redirect.RedirectService;
-import nu.fgv.spexipedia.server.revision.RevisionDto;
 import nu.fgv.spexipedia.server.settings.SettingsService;
 import nu.fgv.spexipedia.server.util.Locales;
 import org.jspecify.annotations.Nullable;
@@ -47,7 +45,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * GraphQL for the site as a whole: the start page, search, the sitemap, old MediaWiki titles, and picking spexare.
+ * GraphQL for the site as a whole: the home page, search, the sitemap, old MediaWiki titles, and picking spexare.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -60,7 +58,6 @@ public class SiteGraphqlApi {
     private final SettingsService settingsService;
     private final BaseDataService baseData;
     private final SpexPageService pageService;
-    private final ArticleGraphqlApi articleApi;
     private final RedirectService redirectService;
     private final PeopleService peopleService;
     private final Clock clock;
@@ -68,7 +65,7 @@ public class SiteGraphqlApi {
     @SuppressWarnings("java:S107")
     public SiteGraphqlApi(final SearchService searchService, final SettingsService settingsService, final BaseDataService baseData,
                           final SpexPageService pageService,
-                          final ArticleGraphqlApi articleApi, final RedirectService redirectService,
+                          final RedirectService redirectService,
                           final PeopleService peopleService, final Clock clock,
                           final MessageSource messages) {
         this.messages = messages;
@@ -76,7 +73,6 @@ public class SiteGraphqlApi {
         this.settingsService = settingsService;
         this.baseData = baseData;
         this.pageService = pageService;
-        this.articleApi = articleApi;
         this.redirectService = redirectService;
         this.peopleService = peopleService;
         this.clock = clock;
@@ -93,7 +89,6 @@ public class SiteGraphqlApi {
                 .collect(Collectors.groupingBy(s -> Integer.parseInt(s.year()) / 10 * 10)));
 
         return new StartPageDto(settingsService.welcome(locale), spexOfTheYear, thisDay(locale),
-                articleApi.latest(10),
                 decades.entrySet().stream().map(entry -> new DecadeDto(entry.getKey(), entry.getValue())).toList());
     }
 
@@ -137,7 +132,7 @@ public class SiteGraphqlApi {
     }
 
     public record StartPageDto(@Nullable String welcome, @Nullable SpexDto spexOfTheYear, List<ThisDayDto> thisDay,
-                               List<RevisionDto> recentChanges, List<DecadeDto> decades) {
+                               List<DecadeDto> decades) {
     }
 
     public record ThisDayDto(String date, String text, @Nullable SpexDto spex) {

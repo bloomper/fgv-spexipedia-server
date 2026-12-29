@@ -20,14 +20,12 @@ import nu.fgv.spexipedia.server.revision.MarkdownRenderer;
 import nu.fgv.spexipedia.server.article.ArticleDtos.ArticleCategoryDto;
 import nu.fgv.spexipedia.server.article.ArticleDtos.ArticleDto;
 import nu.fgv.spexipedia.server.page.SpexPageService;
-import nu.fgv.spexipedia.server.revision.Revision;
 import nu.fgv.spexipedia.server.revision.RevisionDto;
 import nu.fgv.spexipedia.server.revision.RevisionService;
 import nu.fgv.spexipedia.server.revision.RevisionTarget;
 import nu.fgv.spexipedia.server.user.CallerService;
 import nu.fgv.spexipedia.server.util.Ids;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -43,7 +41,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * GraphQL for articles, their categories and revisions, and the recent changes.
+ * GraphQL for articles, their categories and revisions.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -99,26 +97,6 @@ public class ArticleGraphqlApi {
         return service.category(id).orElse(null);
     }
 
-    @QueryMapping
-    public RevisionPageDto recentChanges(@Argument final int page, @Argument final int size) {
-        callerService.current().requireUser();
-
-        final Set<UUID> pages = pageService.isAuthor() ? null : pageService.publishedSpexIds();
-        final Page<Revision> revisions = revisionService.visible(service.visibleIds(), pages, page, size);
-
-        return new RevisionPageDto(revisionService.toDtos(revisions.getContent()), (int) revisions.getTotalElements(),
-                revisions.getNumber(), revisions.getSize());
-    }
-
-    /**
-     * The latest revisions the viewer may see: for the start page, visitors too.
-     */
-    public List<RevisionDto> latest(final int limit) {
-        final Set<UUID> pages = pageService.isAuthor() ? null : pageService.publishedSpexIds();
-
-        return revisionService.toDtos(revisionService.visible(service.visibleIds(), pages, 0, limit).getContent());
-    }
-
     /**
      * The Markdown as the page would show it, for the editor's preview. Logged-in users only, as they are the writers.
      */
@@ -132,7 +110,7 @@ public class ArticleGraphqlApi {
     public @Nullable RevisionDto revision(@Argument final String id) {
         return revisionService.find(Ids.require(id))
                 .filter(revision -> revision.getTarget() == RevisionTarget.ARTICLE
-                        ? service.visibleIds().contains(revision.getTargetId())
+                        ? service.article(revision.getTargetId().toString()).isPresent()
                         : pageService.isAuthor() || pageService.publishedSpexIds().contains(revision.getTargetId()))
                 .map(revision -> revisionService.toDtos(List.of(revision)).getFirst())
                 .orElse(null);
@@ -152,7 +130,7 @@ public class ArticleGraphqlApi {
     @SuppressWarnings("unchecked")
     private static ArticleService.ArticleInput input(final Map<String, Object> input) {
         return new ArticleService.ArticleInput((String) input.get("title"), (String) input.get("body"),
-                Visibility.valueOf((String) input.get("visibility")),
+                input.get("visibility") == null ? null : Visibility.valueOf((String) input.get("visibility")),
                 input.get("categoryIds") == null ? null : ((List<String>) input.get("categoryIds")).stream().map(Ids::require).toList(),
                 (String) input.get("comment"), Ids.optional((String) input.get("parentId")));
     }
@@ -246,7 +224,6 @@ public class ArticleGraphqlApi {
 
     @SchemaMapping(typeName = "Article")
     public List<RevisionDto> history(final ArticleDto article) {
-        callerService.current().requireUser();
         return revisionService.history(RevisionTarget.ARTICLE, article.id());
     }
 
@@ -303,8 +280,5 @@ public class ArticleGraphqlApi {
     @SchemaMapping(typeName = "ArticleCategory")
     public List<ArticleCategoryDto> subcategories(final ArticleCategoryDto category) {
         return service.subcategories(category.key());
-    }
-
-    public record RevisionPageDto(List<RevisionDto> entries, int totalCount, int page, int size) {
     }
 }

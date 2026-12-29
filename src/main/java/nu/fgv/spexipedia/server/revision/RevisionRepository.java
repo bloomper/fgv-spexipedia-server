@@ -16,12 +16,11 @@
 
 package nu.fgv.spexipedia.server.revision;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +36,13 @@ public interface RevisionRepository extends JpaRepository<Revision, Long> {
 
     Optional<Revision> findByUuid(UUID uuid);
 
+    /**
+     * The revision, held until the transaction ends: hiding a text and restoring it wait for each other.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Revision r WHERE r.uuid = :uuid")
+    Optional<Revision> findAndLockByUuid(UUID uuid);
+
     List<Revision> findByTargetAndTargetIdOrderByIdDesc(RevisionTarget target, UUID targetId);
 
     Optional<Revision> findFirstByTargetAndTargetIdAndFieldOrderByIdDesc(RevisionTarget target, UUID targetId, String field);
@@ -49,18 +55,4 @@ public interface RevisionRepository extends JpaRepository<Revision, Long> {
     @Query("SELECT DISTINCT r.targetId FROM Revision r WHERE r.target = nu.fgv.spexipedia.server.revision.RevisionTarget.ARTICLE "
             + "AND r.author = :author")
     Set<UUID> findArticlesWrittenBy(String author);
-
-    /**
-     * Revisions of the given targets, newest first: the articles and spex pages the viewer may see.
-     */
-    @Query("SELECT r FROM Revision r WHERE (r.target = nu.fgv.spexipedia.server.revision.RevisionTarget.ARTICLE AND r.targetId IN :articles) "
-            + "OR (r.target = nu.fgv.spexipedia.server.revision.RevisionTarget.SPEX_PAGE AND r.targetId IN :pages) ORDER BY r.id DESC")
-    Page<Revision> findVisible(Collection<UUID> articles, Collection<UUID> pages, Pageable pageable);
-
-    /**
-     * Revisions of the given articles and of every spex page, newest first: for those who see unpublished pages.
-     */
-    @Query("SELECT r FROM Revision r WHERE (r.target = nu.fgv.spexipedia.server.revision.RevisionTarget.ARTICLE AND r.targetId IN :articles) "
-            + "OR r.target = nu.fgv.spexipedia.server.revision.RevisionTarget.SPEX_PAGE ORDER BY r.id DESC")
-    Page<Revision> findVisibleAllPages(Collection<UUID> articles, Pageable pageable);
 }

@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * The one row of settings (section 5.12 of the spec): the start page's texts and the contact address. The consumers to
+ * The one row of settings (section 5.12 of the spec): the home page's texts and the contact address. The consumers to
  * notify are in {@code sync_consumer}, and the task categories shown as the board are marked on the categories.
  *
  * @author Anders Jacobsson

@@ -23,7 +23,7 @@ else saved first, or a stale version) or `SPEXREGISTER_UNAVAILABLE`. Messages ar
 
 Client roles on `fgv-spexipedia`: `USER` (every approved user), `AUTHOR`, `EDITOR`, `ADMIN`; and for services `SYNC`
 (the change feed) and `REVIVAL` (creating revivals). Base data is public, published or not. Pages are shown to
-visitors when published; members' articles to `USER`.
+visitors when published; members' articles to `USER`. Revisions are for `USER`: visitors read only the current texts.
 
 [[people]]
 == People

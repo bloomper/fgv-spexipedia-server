@@ -94,7 +94,9 @@ public abstract class AbstractIntegrationTest {
     // A public client in the MCP allow-list whose tokens lack the MCP endpoint as audience
     protected static final String UNBOUND_MCP_CLIENT_ID = "fgv-spexipedia-mcp-unbound";
     protected static final String MCP_PATH = "/api/mcp";
-    protected static final WireMockServer WIREMOCK = new WireMockServer(options().dynamicPort());
+    // Bound to 127.0.0.1, as the application (server.address): bound to every address, they may get a port that another
+    // program listens on there, which then gets the requests
+    protected static final WireMockServer WIREMOCK = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
     protected static final Path DATA = Path.of("build/integrationtest-data").toAbsolutePath();
     private static final String REALM = "fgv";
     private static final JacksonJsonParser JSON = new JacksonJsonParser();

@@ -32,7 +32,7 @@ import java.time.Instant;
 import java.util.Locale;
 
 /**
- * Reads and changes the settings. Everyone reads the start page's text; only admins read and change the settings.
+ * Reads and changes the settings. Everyone reads the home page's text; only admins read and change the settings.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -64,7 +64,7 @@ public class SettingsService {
     }
 
     /**
-     * The start page's text in the viewer's language, the public one for visitors.
+     * The home page's text in the viewer's language, the public one for visitors.
      */
     @Transactional(readOnly = true)
     public @Nullable String welcome(final @Nullable Locale locale) {

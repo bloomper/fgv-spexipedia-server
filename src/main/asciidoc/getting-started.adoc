@@ -5,7 +5,7 @@
 :toc: left
 :toclevels: 4
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to the home page]
 
 [[prerequisites]]
 == Prerequisites
@@ -135,7 +135,6 @@ what the GraphQL API would show them. The tools, and the role a write needs as i
 ``get_number``, ``search``, ``list_articles``,
 ``get_article``, ``list_article_categories``, ``get_article_category``
 |Anyone signed in; unpublished pages and articles, retired characters and numbers as in GraphQL
-|``list_recent_changes`` |USER
 |``create_article``, ``update_article`` |USER; created unpublished, and only unpublished articles are changed: their writers' (an author's: any)
 |``update_spex_page`` (the texts only) |AUTHOR
 |``paste_characters``, ``paste_scenes``, ``paste_numbers`` |EDITOR
@@ -160,4 +159,4 @@ explored with the MCP Inspector (https://github.com/modelcontextprotocol/inspect
 The integration tests import a copy of fgv-keycloak's ``realm/fgv.json`` at ``src/integrationtest/resources/realm/fgv.json``.
 After every realm change, replace it with the new one.
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to the home page]

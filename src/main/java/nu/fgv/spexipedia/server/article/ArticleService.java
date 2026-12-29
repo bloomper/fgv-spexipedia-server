@@ -66,8 +66,8 @@ import java.util.stream.Collectors;
 /**
  * Articles (section 4.5 of the spec). Visitors read published public articles; every logged-in user reads published
  * members' ones too, and unpublished ones they have written; they write articles and restore earlier revisions. AUTHOR
- * reads all, and publishes, unpublishes and trashes them. New articles start unpublished; changes to published ones
- * are shown at once.
+ * reads all, publishes, unpublishes and trashes them, and decides who may read the published ones. New articles start
+ * unpublished; changes to published ones are shown at once.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -409,17 +409,6 @@ public class ArticleService {
 
 
     /**
-     * The ids of the articles the viewer may see, for the recent changes.
-     */
-    @Transactional(readOnly = true)
-    public Set<UUID> visibleIds() {
-        final Reader reader = reader();
-
-        return repository.findAllLive().stream().filter(article -> reader.sees(article)).map(Article::getUuid)
-                .collect(Collectors.toSet());
-    }
-
-    /**
      * The path of the article with the title, for {@code [[Title]]} links; null when there is none the viewer may see.
      */
     @Transactional(readOnly = true)
@@ -485,6 +474,9 @@ public class ArticleService {
         final Caller caller = callerService.current();
 
         caller.requireUser();
+        if (input.visibility() == null) {
+            throw new BadRequestException("error.field.invalid", "visibility");
+        }
 
         final Article article = new Article();
 
@@ -511,7 +503,8 @@ public class ArticleService {
 
     /**
      * Saves the article as a new revision. Refused when baseRevisionId is not the latest revision: someone else saved
-     * in between, and the editor is shown the difference to merge.
+     * in between, and the editor is shown the difference to merge. Who may read a published article is changed only by
+     * AUTHOR, as publishing is; the writers of an unpublished one choose freely, since an author publishes it.
      */
     @Transactional
     public ArticleDto update(final UUID id, final ArticleInput input, final @Nullable UUID baseRevisionId) {
@@ -533,9 +526,18 @@ public class ArticleService {
 
         final String before = article.getBody();
         final String titleBefore = article.getTitle();
+        final Visibility visibilityBefore = article.getVisibility();
+        final Set<Long> categoriesBefore = categoryKeys(article);
 
+        if (article.isPublished() && input.visibility() != null && input.visibility() != visibilityBefore) {
+            caller.requireAuthor();
+        }
         apply(article, input);
-        if (!before.equals(article.getBody()) || !titleBefore.equals(article.getTitle())) {
+
+        final boolean textChanged = !before.equals(article.getBody()) || !titleBefore.equals(article.getTitle());
+        final boolean visibilityChanged = article.getVisibility() != visibilityBefore;
+
+        if (textChanged) {
             revisionService.record(RevisionTarget.ARTICLE, article.getUuid(), null, article.getTitle(), article.getBody(), input.comment());
         }
         updateLinks(article);
@@ -544,8 +546,18 @@ public class ArticleService {
         }
         stopEditing(article, caller);
         events.publishEvent(new IndexEvent(SearchKind.ARTICLE, article.getUuid()));
-        auditService.record("UPDATE", "ARTICLE", article.getUuid(), StoredText.of("audit.article.update", article.getTitle()));
+        if (visibilityChanged) {
+            auditService.record("VISIBILITY", "ARTICLE", article.getUuid(), StoredText.of(article.getVisibility() == Visibility.PUBLIC
+                    ? "audit.article.visibility.public" : "audit.article.visibility.members", article.getTitle()));
+        }
+        if (!visibilityChanged || textChanged || !categoriesBefore.equals(categoryKeys(article))) {
+            auditService.record("UPDATE", "ARTICLE", article.getUuid(), StoredText.of("audit.article.update", article.getTitle()));
+        }
         return toDto(article);
+    }
+
+    private static Set<Long> categoryKeys(final Article article) {
+        return article.getCategories().stream().map(ArticleCategory::getId).collect(Collectors.toSet());
     }
 
     private void apply(final Article article, final ArticleInput input) {
@@ -557,7 +569,9 @@ public class ArticleService {
             throw new BadRequestException("error.field.invalid", "body");
         }
         article.setBody(body);
-        article.setVisibility(input.visibility());
+        if (input.visibility() != null) {
+            article.setVisibility(input.visibility());
+        }
         if (input.categoryIds() != null) {
             final Set<ArticleCategory> categories = new LinkedHashSet<>();
 
@@ -570,22 +584,14 @@ public class ArticleService {
     }
 
     /**
-     * Restores an earlier revision's text as a new revision.
+     * Restores an earlier revision's text as a new revision; not a hidden one's.
      */
     @Transactional
     public ArticleDto restore(final UUID id, final UUID revisionId) {
-        final Caller caller = callerService.current();
-
-        caller.requireUser();
+        callerService.current().requireUser();
 
         final Article article = requireVisible(id);
-        final Revision revision = revisionService.find(revisionId)
-                .filter(r -> r.getTarget() == RevisionTarget.ARTICLE && r.getTargetId().equals(article.getUuid()))
-                .orElseThrow(() -> new ResourceNotFoundException(Revision.class, revisionId));
-
-        if (revision.isHidden() && !caller.isAuthor()) {
-            throw new BadRequestException("error.revision.hidden");
-        }
+        final Revision revision = revisionService.requireToRestore(RevisionTarget.ARTICLE, article.getUuid(), revisionId);
         final String titleBefore = article.getTitle();
 
         article.setTitle(revision.getTitle());
@@ -1008,11 +1014,16 @@ public class ArticleService {
         return true;
     }
 
-    public record ArticleInput(String title, @Nullable String body, Visibility visibility,
+    /**
+     * What is written in an article.
+     *
+     * @param visibility null leaves it as it is; a new article needs one
+     */
+    public record ArticleInput(String title, @Nullable String body, @Nullable Visibility visibility,
                                @Nullable List<UUID> categoryIds,
                                @Nullable String comment, @Nullable UUID parentId) {
 
-        public ArticleInput(final String title, final @Nullable String body, final Visibility visibility,
+        public ArticleInput(final String title, final @Nullable String body, final @Nullable Visibility visibility,
                             final @Nullable List<UUID> categoryIds, final @Nullable String comment) {
             this(title, body, visibility, categoryIds, comment, null);
         }
