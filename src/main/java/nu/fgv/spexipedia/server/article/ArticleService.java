@@ -409,17 +409,6 @@ public class ArticleService {
 
 
     /**
-     * The ids of the articles the viewer may see, for the recent changes.
-     */
-    @Transactional(readOnly = true)
-    public Set<UUID> visibleIds() {
-        final Reader reader = reader();
-
-        return repository.findAllLive().stream().filter(article -> reader.sees(article)).map(Article::getUuid)
-                .collect(Collectors.toSet());
-    }
-
-    /**
      * The path of the article with the title, for {@code [[Title]]} links; null when there is none the viewer may see.
      */
     @Transactional(readOnly = true)

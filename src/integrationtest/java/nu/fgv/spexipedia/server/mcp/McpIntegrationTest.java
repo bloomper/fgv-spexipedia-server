@@ -112,7 +112,7 @@ class McpIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(names).contains("list_spex", "get_spex", "list_spex_categories", "get_spex_category", "list_tasks", "get_task",
                         "list_task_categories", "get_task_category", "search", "search_spex", "list_spex_years", "get_character",
-                        "list_numbers", "list_articles", "get_article_category", "list_recent_changes")
+                        "list_numbers", "list_articles", "get_article_category")
                 .noneMatch(name -> name.contains("publish") || name.contains("merge") || name.contains("retire") || name.contains("trash")
                         || name.contains("delete") || name.contains("redirect") || name.contains("setting") || name.contains("image")
                         || name.contains("hide") || name.contains("consumer") || name.contains("maintenance") || name.contains("restore"));
@@ -159,7 +159,7 @@ class McpIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void membersWriteUnpublishedArticlesAndSeeTheRecentChanges() {
+    void membersWriteUnpublishedArticles() {
         final JsonNode created = ok(MEMBER, "create_article", args("title", "Spexets historia", "body", "Det började [[Bojan]].",
                 "visibility", "PUBLIC", "comment", "Första utkast"));
         final String id = created.get("article").get("id").asString();
@@ -174,7 +174,6 @@ class McpIntegrationTest extends AbstractIntegrationTest {
         assertThat(call(MEMBER, "update_article", args("id", id, "body", "x", "baseRevisionId", created.get("revisionId").asString()))
                 .get("result").toString()).contains("CONFLICT");
         assertThat(names(ok(MEMBER, "list_articles", args()).get("items"), "id")).containsExactly(id);
-        assertThat(ok(MEMBER, "list_recent_changes", args()).get("totalCount").asInt()).isEqualTo(2);
 
         graphQl(AUTHOR).document("mutation($id: ID!) { articleSetPublished(id: $id, published: true) { published } }").variable("id", id)
                 .execute().path("articleSetPublished.published").entity(Boolean.class).isEqualTo(true);

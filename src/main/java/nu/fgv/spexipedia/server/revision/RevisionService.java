@@ -23,14 +23,11 @@ import nu.fgv.spexipedia.server.user.CallerService;
 import nu.fgv.spexipedia.server.util.Uuids;
 import nu.fgv.spexipedia.server.util.error.ResourceNotFoundException;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +37,7 @@ import java.util.stream.Collectors;
 
 /**
  * Revisions of articles and spex page texts (section 4.5 of the spec): every save is one, the history shows who changed
- * what and when, and an author can hide a revision's text.
+ * what and when, and an author can hide a revision's text. Revisions are for USER: visitors read only the current text.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -101,34 +98,35 @@ public class RevisionService {
                 : repository.findFirstByTargetAndTargetIdAndFieldOrderByIdDesc(target, targetId, field);
     }
 
+    /**
+     * USER. The target's revisions, newest first.
+     */
     @Transactional(readOnly = true)
     public List<RevisionDto> history(final RevisionTarget target, final UUID targetId) {
+        callerService.current().requireUser();
         return toDtos(repository.findByTargetAndTargetIdOrderByIdDesc(target, targetId));
     }
 
     /**
-     * The newest revision of the target, without reading the rest of its history.
+     * The newest revision of the target, without reading the rest of its history; none for visitors, who read the text
+     * itself but no revisions.
      */
     @Transactional(readOnly = true)
     public Optional<RevisionDto> latestDto(final RevisionTarget target, final UUID targetId) {
+        if (!callerService.currentIfAny().map(Caller::isUser).orElse(false)) {
+            return Optional.empty();
+        }
         return repository.findFirstByTargetAndTargetIdOrderByIdDesc(target, targetId)
                 .map(revision -> toDtos(List.of(revision)).getFirst());
     }
 
+    /**
+     * USER. A revision by id; whether the caller may see its article or page is for the caller of this to check.
+     */
     @Transactional(readOnly = true)
     public Optional<Revision> find(final UUID id) {
+        callerService.current().requireUser();
         return repository.findByUuid(id);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<Revision> visible(final Collection<UUID> articles, final @Nullable Collection<UUID> pages, final int page, final int size) {
-        final Collection<UUID> someArticles = articles.isEmpty() ? List.of(new UUID(0, 0)) : articles;
-        final PageRequest request = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 200));
-
-        if (pages == null) {
-            return repository.findVisibleAllPages(someArticles, request);
-        }
-        return repository.findVisible(someArticles, pages.isEmpty() ? List.of(new UUID(0, 0)) : pages, request);
     }
 
     /**

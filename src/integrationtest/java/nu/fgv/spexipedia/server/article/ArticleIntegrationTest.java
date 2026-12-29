@@ -19,6 +19,8 @@ package nu.fgv.spexipedia.server.article;
 import nu.fgv.spexipedia.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -111,6 +113,39 @@ class ArticleIntegrationTest extends AbstractIntegrationTest {
         graphQl(AUTHOR).document("query($id: ID!) { article(id: $id) { history { body authorName } } }").variable("id", article).execute()
                 .path("article.history[0].body").entity(String.class).isEqualTo("Text <script>x</script>")
                 .path("article.history[0].authorName").entity(String.class).isEqualTo("Lisa Test");
+    }
+
+    @Test
+    void visitorsReadOnlyThePublishedTextAndMembersTheRevisionsBehindIt() {
+        final String article = create(MEMBER, "Sångboken", "MEMBERS");
+        final String update = "mutation($id: ID!) { articleUpdate(id: $id, input: {title: \"Sångboken\", body: \"Utan namn\", visibility: PUBLIC}) { id } }";
+        final String latest = "query($id: ID!) { article(id: $id) { body revision { id previousId } } }";
+        final String read = "query($id: ID!) { revision(id: $id) { body targetTitle comment } }";
+
+        graphQl(MEMBER).document(update).variable("id", article).execute().path("articleUpdate.id").hasValue();
+        graphQl(AUTHOR).document("mutation($id: ID!) { articleSetPublished(id: $id, published: true) { published } }")
+                .variable("id", article).execute().path("articleSetPublished.published").hasValue();
+
+        final String current = graphQl(OTHER_MEMBER).document(latest).variable("id", article).execute()
+                .path("article.revision.id").entity(String.class).get();
+        final String removed = graphQl(OTHER_MEMBER).document(latest).variable("id", article).execute()
+                .path("article.revision.previousId").entity(String.class).get();
+
+        graphQl(null).document(latest).variable("id", article).execute()
+                .path("article.body").entity(String.class).isEqualTo("Utan namn")
+                .path("article.revision").valueIsNull();
+        for (final String revision : List.of(current, removed)) {
+            expectError(graphQl(null).document(read).variable("id", revision).execute(), "UNAUTHORIZED");
+        }
+        expectError(graphQl(null).document("query($id: ID!) { article(id: $id) { history { id } } }").variable("id", article).execute(), "UNAUTHORIZED");
+        graphQl(OTHER_MEMBER).document(read).variable("id", removed).execute()
+                .path("revision.body").entity(String.class).isEqualTo("Text <script>x</script>");
+
+        // An unpublished article's revisions are read by those who read the article
+        graphQl(AUTHOR).document("mutation($id: ID!) { articleSetPublished(id: $id, published: false) { published } }")
+                .variable("id", article).execute().path("articleSetPublished.published").hasValue();
+        graphQl(OTHER_MEMBER).document(read).variable("id", removed).execute().path("revision").valueIsNull();
+        graphQl(MEMBER).document(read).variable("id", removed).execute().path("revision.body").hasValue();
     }
 
     @Test

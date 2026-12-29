@@ -58,6 +58,28 @@ class PageIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void thePagesRevisionsAreForMembersAndUnpublishedPagesForAuthors() {
+        final String spex = createSpex("1984", "Lasse-Maja", null);
+        final String write = "mutation($s: ID!, $t: String!) { spexPageUpdate(spexId: $s, input: {synopsis: $t}) { revisionIds { synopsis } } }";
+        final String first = graphQl(AUTHOR).document(write).variable("s", spex).variable("t", "Med ett namn").execute()
+                .path("spexPageUpdate.revisionIds.synopsis").entity(String.class).get();
+        final String ids = "query($s: ID!) { spex(id: $s) { page { synopsis revisionIds { synopsis } } } }";
+        final String read = "query($id: ID!) { revision(id: $id) { body } }";
+
+        graphQl(AUTHOR).document(write).variable("s", spex).variable("t", "Utan namn").execute().path("spexPageUpdate.revisionIds.synopsis").hasValue();
+        graphQl(MEMBER).document(read).variable("id", first).execute().path("revision").valueIsNull();
+        publish(spex);
+
+        graphQl(null).document(ids).variable("s", spex).execute()
+                .path("spex.page.synopsis").entity(String.class).isEqualTo("Utan namn")
+                .path("spex.page.revisionIds.synopsis").valueIsNull();
+        expectError(graphQl(null).document(read).variable("id", first).execute(), "UNAUTHORIZED");
+        expectError(graphQl(null).document("query($s: ID!) { spex(id: $s) { page { history { body } } } }").variable("s", spex).execute(), "UNAUTHORIZED");
+        graphQl(MEMBER).document(ids).variable("s", spex).execute().path("spex.page.revisionIds.synopsis").hasValue();
+        graphQl(MEMBER).document(read).variable("id", first).execute().path("revision.body").entity(String.class).isEqualTo("Med ett namn");
+    }
+
+    @Test
     void aRevivalShowsItsParentsPageWithItsChanges() {
         final String spex = createSpex("1984", "Lasse-Maja", null);
         final String cut = createCharacter(spex, "Narren");

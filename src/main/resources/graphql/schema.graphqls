@@ -13,7 +13,7 @@ type Query {
     "Anyone with a token. The caller and their roles; null without a token."
     me: Me
 
-    "Anyone. The start page: the spex of the year, this day in history, recent changes, the settings' text."
+    "Anyone. The start page: the spex of the year, this day in history, the settings' text."
     startPage: StartPage!
 
     "Anyone. Every spex category, by first year; retired ones only with includeRetired."
@@ -64,9 +64,7 @@ type Query {
     articleCategories: [ArticleCategory!]!
     "Anyone. An article category by id or slug."
     articleCategory(id: ID!): ArticleCategory
-    "USER. Every revision of articles and of spex page texts, newest first; hidden ones show only that they are hidden."
-    recentChanges(page: Int! = 0, size: Int! = 50): RevisionPage!
-    "Anyone. A revision the viewer may see: of an article the viewer may see, or of a published spex page's texts; authors only for AUTHOR."
+    "USER. A revision of an article the caller may see, or of a published spex page's texts (for AUTHOR any page's); null otherwise. Visitors read only the current texts, on the article or page."
     revision(id: ID!): Revision
     "Anyone. Where an old MediaWiki title leads: a path in the web, or null when no redirect matches."
     redirect(title: String!): String
@@ -275,8 +273,6 @@ type StartPage {
     spexOfTheYear: Spex
     "Published spex whose premiere was on today's date in earlier years."
     thisDay: [ThisDayEntry!]!
-    "The latest revisions the viewer may see, newest first."
-    recentChanges: [Revision!]!
     "Published spex pages by decade, oldest first."
     decades: [Decade!]!
 }
@@ -903,7 +899,7 @@ type SpexPage {
     synopsis: String
     "The synopsis as HTML, safe to show."
     synopsisHtml: String
-    "The ids of the latest revisions of introduction, description and synopsis, to pass back when saving."
+    "The ids of the latest revisions of introduction, description and synopsis, to pass back when saving; all null without USER."
     revisionIds: SpexPageRevisionIds!
     rebus: Image
     "Hidden behind 'Show solution'."
@@ -1244,7 +1240,7 @@ type Article {
     visibility: Visibility!
     published: Boolean!
     categories: [ArticleCategory!]!
-    "The latest revision."
+    "USER (null for others). The latest revision."
     revision: Revision
     "USER. Revisions, newest first."
     history: [Revision!]!
@@ -1315,6 +1311,7 @@ enum RevisionTarget {
     SPEX_PAGE
 }
 
+"A saved version of a text, for USER."
 type Revision {
     id: ID!
     target: RevisionTarget!
@@ -1333,13 +1330,6 @@ type Revision {
     "AUTHOR."
     authorName: String
     createdAt: Instant!
-}
-
-type RevisionPage {
-    entries: [Revision!]!
-    totalCount: Int!
-    page: Int!
-    size: Int!
 }
 
 type Redirect {

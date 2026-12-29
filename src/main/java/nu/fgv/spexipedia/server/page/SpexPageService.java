@@ -537,10 +537,13 @@ public class SpexPageService {
     }
 
     /**
-     * The ids of the latest revisions of the texts, to pass back when saving.
+     * The ids of the latest revisions of the texts, to pass back when saving; none for visitors.
      */
     @Transactional(readOnly = true)
     public RevisionIdsDto revisionIds(final UUID spexId) {
+        if (!callerService.currentIfAny().map(Caller::isUser).orElse(false)) {
+            return new RevisionIdsDto(null, null, null);
+        }
         return new RevisionIdsDto(latestRevision(spexId, INTRODUCTION), latestRevision(spexId, DESCRIPTION),
                 latestRevision(spexId, SYNOPSIS));
     }
@@ -551,7 +554,6 @@ public class SpexPageService {
 
     @Transactional(readOnly = true)
     public List<RevisionDto> history(final UUID spexId) {
-        callerService.current().requireUser();
         return revisionService.history(RevisionTarget.SPEX_PAGE, spexId);
     }
 

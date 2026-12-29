@@ -22,35 +22,27 @@ import nu.fgv.spexipedia.server.article.ArticleDtos.ArticleCategoryDto;
 import nu.fgv.spexipedia.server.article.ArticleDtos.ArticleDto;
 import nu.fgv.spexipedia.server.article.ArticleService;
 import nu.fgv.spexipedia.server.article.Visibility;
-import nu.fgv.spexipedia.server.page.SpexPageService;
-import nu.fgv.spexipedia.server.revision.Revision;
 import nu.fgv.spexipedia.server.revision.RevisionDto;
 import nu.fgv.spexipedia.server.revision.RevisionService;
 import nu.fgv.spexipedia.server.revision.RevisionTarget;
-import nu.fgv.spexipedia.server.user.CallerService;
 import nu.fgv.spexipedia.server.util.Ids;
-import nu.fgv.spexipedia.server.util.StoredText;
 import nu.fgv.spexipedia.server.util.error.BadRequestException;
 import nu.fgv.spexipedia.server.util.error.ResourceNotFoundException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpTool.McpAnnotations;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.context.MessageSource;
-import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * The MCP tools for articles, article categories and the recent changes. Visitors' rules apply as in the GraphQL API:
- * every user reads published articles outside the trash, and the unpublished ones they have written; authors read all.
+ * The MCP tools for articles and article categories. Visitors' rules apply as in the GraphQL API: every user reads
+ * published articles outside the trash, and the unpublished ones they have written; authors read all.
  * Users write articles as in the web, but only
  * unpublished ones: an article created here starts unpublished, a published one is changed in the web, and publishing
  * is not a tool.
@@ -61,20 +53,13 @@ import java.util.UUID;
 @Component
 public class ArticleMcpTools {
 
-    private final MessageSource messages;
     private final ArticleService articles;
     private final RevisionService revisions;
-    private final SpexPageService pages;
-    private final CallerService callerService;
     private final McpToolSupport support;
 
-    public ArticleMcpTools(final ArticleService articles, final RevisionService revisions, final SpexPageService pages,
-                           final CallerService callerService, final McpToolSupport support, final MessageSource messages) {
-        this.messages = messages;
+    public ArticleMcpTools(final ArticleService articles, final RevisionService revisions, final McpToolSupport support) {
         this.articles = articles;
         this.revisions = revisions;
-        this.pages = pages;
-        this.callerService = callerService;
         this.support = support;
     }
 
@@ -93,7 +78,7 @@ public class ArticleMcpTools {
     }
 
     @McpTool(name = "get_article",
-            description = "Get an article you may read by id or slug, with its body in Markdown ([[Title]] links to other articles) and its latest revision's id.",
+            description = "Get an article you may read by id or slug, with its body in Markdown ([[Title]] links to other articles) and, for USER, its latest revision's id.",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, openWorldHint = false))
     public McpArticle getArticle(@McpToolParam(description = "Article id or slug") final String id) {
         return support.call(() -> toMcp(article(id)));
@@ -155,24 +140,6 @@ public class ArticleMcpTools {
         });
     }
 
-    @McpTool(name = "list_recent_changes",
-            description = "USER: the latest revisions of articles and spex page texts you may see, newest first, without their texts. Authors see who saved them.",
-            annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, openWorldHint = false))
-    public McpRecentChanges listRecentChanges(
-            @McpToolParam(required = false, description = "Page, from 0") final @Nullable Integer page,
-            @McpToolParam(required = false, description = "Revisions per page, 1-200, default 50") final @Nullable Integer size) {
-        return support.call(() -> {
-            callerService.current().requireUser();
-
-            // As the GraphQL API's recentChanges: unpublished pages' revisions only for authors
-            final Set<UUID> visiblePages = pages.isAuthor() ? null : pages.publishedSpexIds();
-            final Page<Revision> found = revisions.visible(articles.visibleIds(), visiblePages, page == null ? 0 : page, size == null ? 50 : size);
-
-            return new McpRecentChanges(revisions.toDtos(found.getContent()).stream().map(revision -> McpRevision.of(revision, messages)).toList(),
-                    (int) found.getTotalElements(), found.getNumber(), found.getSize());
-        });
-    }
-
     private ArticleDto article(final String id) {
         return articles.article(id).orElseThrow(() -> new ResourceNotFoundException(Article.class, id));
     }
@@ -191,9 +158,9 @@ public class ArticleMcpTools {
 
     private McpArticle toMcp(final ArticleDto article) {
         final Map<Long, ArticleCategoryDto> categories = categories();
-        final List<RevisionDto> history = revisions.history(RevisionTarget.ARTICLE, article.id());
 
-        return new McpArticle(McpArticleRef.of(article, categories), article.body(), history.isEmpty() ? null : history.getFirst().id());
+        return new McpArticle(McpArticleRef.of(article, categories), article.body(),
+                revisions.latestDto(RevisionTarget.ARTICLE, article.id()).map(RevisionDto::id).orElse(null));
     }
 
     public record McpArticleRef(UUID id, String slug, String title, Visibility visibility, boolean published,
@@ -209,7 +176,7 @@ public class ArticleMcpTools {
     /**
      * An article with its body.
      *
-     * @param revisionId its latest revision, the base for {@code update_article}
+     * @param revisionId its latest revision, the base for {@code update_article}; null without USER
      */
     public record McpArticle(McpArticleRef article, @Nullable String body, @Nullable UUID revisionId) {
     }
@@ -223,23 +190,5 @@ public class ArticleMcpTools {
     }
 
     public record McpArticleCategoryDetails(McpArticleCategory category, List<McpArticleRef> articles) {
-    }
-
-    /**
-     * A revision without its text.
-     *
-     * @param authorName for authors only
-     */
-    public record McpRevision(UUID id, RevisionTarget target, UUID targetId, String targetTitle, @Nullable String field,
-                              @Nullable String comment, boolean hidden, @Nullable String authorName,
-                              Instant createdAt) {
-
-        static McpRevision of(final RevisionDto revision, final MessageSource messages) {
-            return new McpRevision(revision.id(), revision.target(), revision.targetId(), revision.targetTitle(), revision.field(),
-                    revision.comment() == null ? null : StoredText.decode(revision.comment()).in(messages, Locale.ENGLISH), revision.hidden(), revision.authorName(), revision.createdAt());
-        }
-    }
-
-    public record McpRecentChanges(List<McpRevision> entries, int totalCount, int page, int size) {
     }
 }
