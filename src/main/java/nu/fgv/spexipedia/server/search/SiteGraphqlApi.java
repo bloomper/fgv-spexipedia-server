@@ -45,7 +45,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * GraphQL for the site as a whole: the start page, search, the sitemap, old MediaWiki titles, and picking spexare.
+ * GraphQL for the site as a whole: the home page, search, the sitemap, old MediaWiki titles, and picking spexare.
  *
  * @author Anders Jacobsson
  * @since 1.0

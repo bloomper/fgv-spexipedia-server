@@ -13,7 +13,7 @@ type Query {
     "Anyone with a token. The caller and their roles; null without a token."
     me: Me
 
-    "Anyone. The start page: the spex of the year, this day in history, the settings' text."
+    "Anyone. The home page: the spex of the year, this day in history, the settings' text."
     startPage: StartPage!
 
     "Anyone. Every spex category, by first year; retired ones only with includeRetired."

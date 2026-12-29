@@ -16,7 +16,7 @@
 
 
 /**
- * Settings an admin changes in the web: start page texts, upload and contribution limits, originals and positions.
+ * Settings an admin changes in the web: home page texts, upload and contribution limits, originals and positions.
  */
 @NullMarked
 package nu.fgv.spexipedia.server.settings;

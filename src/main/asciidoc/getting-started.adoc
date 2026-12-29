@@ -5,7 +5,7 @@
 :toc: left
 :toclevels: 4
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to the home page]
 
 [[prerequisites]]
 == Prerequisites
@@ -159,4 +159,4 @@ explored with the MCP Inspector (https://github.com/modelcontextprotocol/inspect
 The integration tests import a copy of fgv-keycloak's ``realm/fgv.json`` at ``src/integrationtest/resources/realm/fgv.json``.
 After every realm change, replace it with the new one.
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to the home page]
