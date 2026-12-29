@@ -195,7 +195,7 @@ type Mutation {
 
     "USER. New articles start unpublished."
     articleCreate(input: ArticleInput!): Article!
-    "USER, of an article the caller may see (NOT_FOUND otherwise). Refused with CONFLICT, with the newer revision, when baseRevisionId is not the article's latest revision."
+    "USER, of an article the caller may see (NOT_FOUND otherwise). Refused with CONFLICT, with the newer revision, when baseRevisionId is not the article's latest revision. Changing the visibility of a published article needs AUTHOR (FORBIDDEN otherwise)."
     articleUpdate(id: ID!, input: ArticleInput!, baseRevisionId: ID): Article!
     "USER. The caller is editing the article, for a few minutes; others see who."
     articleEditing(id: ID!): Article!
@@ -1279,7 +1279,8 @@ type WantedArticle {
 input ArticleInput {
     title: String!
     body: String!
-    visibility: Visibility!
+    "Required for a new article; left out, an existing one keeps what it has. Of a published article only AUTHOR changes it."
+    visibility: Visibility
     categoryIds: [ID!]
     "What changed, for the history."
     comment: String

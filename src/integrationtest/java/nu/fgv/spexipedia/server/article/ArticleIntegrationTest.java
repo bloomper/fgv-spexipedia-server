@@ -149,6 +149,60 @@ class ArticleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void onlyAuthorsChangeWhoMayReadAPublishedArticle() {
+        final String article = create(MEMBER, "Anekdot om sufflösen", "PUBLIC");
+        final String update = "mutation($id: ID!, $b: String!, $v: Visibility) { articleUpdate(id: $id, input: {title: \"Anekdot om sufflösen\", body: $b, visibility: $v}) { visibility } }";
+        final String keep = "mutation($id: ID!, $b: String!) { articleUpdate(id: $id, input: {title: \"Anekdot om sufflösen\", body: $b}) { body visibility } }";
+
+        // The writer of an unpublished one chooses; an author publishes it
+        graphQl(MEMBER).document(update).variable("id", article).variable("b", "Ett").variable("v", "MEMBERS").execute()
+                .path("articleUpdate.visibility").entity(String.class).isEqualTo("MEMBERS");
+        graphQl(AUTHOR).document("mutation($id: ID!) { articleSetPublished(id: $id, published: true) { published } }")
+                .variable("id", article).execute().path("articleSetPublished.published").hasValue();
+
+        // A member changes the text, with the visibility left out or as it is, but not who may read it
+        expectError(graphQl(MEMBER).document(update).variable("id", article).variable("b", "Två").variable("v", "PUBLIC").execute(), "FORBIDDEN");
+        graphQl(null).document("query($id: ID!) { article(id: $id) { title } }").variable("id", article).execute().path("article").valueIsNull();
+        graphQl(OTHER_MEMBER).document(keep).variable("id", article).variable("b", "Två").execute()
+                .path("articleUpdate.body").entity(String.class).isEqualTo("Två")
+                .path("articleUpdate.visibility").entity(String.class).isEqualTo("MEMBERS");
+        graphQl(MEMBER).document(update).variable("id", article).variable("b", "Tre").variable("v", "MEMBERS").execute()
+                .path("articleUpdate.visibility").entity(String.class).isEqualTo("MEMBERS");
+
+        // An author does, and only that is in the audit log when nothing else changed
+        final List<String> before = actions(article);
+
+        graphQl(AUTHOR).document(update).variable("id", article).variable("b", "Tre").variable("v", "PUBLIC").execute()
+                .path("articleUpdate.visibility").entity(String.class).isEqualTo("PUBLIC");
+        assertThat(actions(article)).hasSize(before.size() + 1).endsWith("VISIBILITY");
+        graphQl(null).document("query($id: ID!) { article(id: $id) { title } }").variable("id", article).execute().path("article.title").hasValue();
+        expectError(graphQl(MEMBER).document(update).variable("id", article).variable("b", "Tre").variable("v", "MEMBERS").execute(), "FORBIDDEN");
+
+        // With the text, both are; restoring an earlier text leaves the visibility
+        graphQl(AUTHOR).document(update).variable("id", article).variable("b", "Fyra").variable("v", "MEMBERS").execute().path("articleUpdate.visibility").hasValue();
+        assertThat(actions(article)).endsWith("VISIBILITY", "UPDATE");
+        assertThat(jdbcClient.sql("SELECT summary FROM audit_entry WHERE action = 'VISIBILITY' ORDER BY id DESC LIMIT 1").query(String.class).single())
+                .contains("audit.article.visibility.members");
+
+        final String earlier = graphQl(MEMBER).document("query($id: ID!) { article(id: $id) { revision { previousId } } }").variable("id", article)
+                .execute().path("article.revision.previousId").entity(String.class).get();
+
+        graphQl(MEMBER).document("mutation($id: ID!, $r: ID!) { articleRestore(id: $id, revisionId: $r) { body visibility } }")
+                .variable("id", article).variable("r", earlier).execute()
+                .path("articleRestore.body").entity(String.class).isEqualTo("Tre")
+                .path("articleRestore.visibility").entity(String.class).isEqualTo("MEMBERS");
+    }
+
+    private List<String> actions(final String article) {
+        return jdbcClient.sql("SELECT action FROM audit_entry WHERE entity_id = :id ORDER BY id").param("id", article).query(String.class).list();
+    }
+
+    @Test
+    void aNewArticleSaysWhoMayReadIt() {
+        expectError(graphQl(MEMBER).document("mutation { articleCreate(input: {title: \"Utan\", body: \"x\"}) { id } }").execute(), "BAD_REQUEST");
+    }
+
+    @Test
     void othersSeeWhoIsEditingByName() {
         final String article = create(MEMBER, "Repetitionerna", "PUBLIC");
         final String editingBy = "query($id: ID!) { article(id: $id) { editingBy } }";

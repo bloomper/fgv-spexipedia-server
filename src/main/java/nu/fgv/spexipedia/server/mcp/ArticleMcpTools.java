@@ -114,7 +114,7 @@ public class ArticleMcpTools {
                 throw new BadRequestException("error.mcp.articlePublished");
             }
             return toMcp(articles.update(article.id(), new ArticleService.ArticleInput(Objects.requireNonNullElse(title, article.title()),
-                    body != null ? body : article.body(), Objects.requireNonNullElse(visibility, article.visibility()), categoryIds(categoryIds),
+                    body != null ? body : article.body(), visibility, categoryIds(categoryIds),
                     comment), baseRevisionId == null ? null : Ids.require(baseRevisionId)));
         });
     }
